@@ -14,7 +14,7 @@ Follow these simple step-by-step instructions to run the project on your machine
 Open your terminal (or Command Prompt) and run:
 ```bash
 git clone <YOUR-GITHUB-REPOSITORY-URL>
-cd oop_proj_1
+cd oop-proj_1
 ```
 
 ### Step 2: (Optional but Recommended) Create a Virtual Environment
