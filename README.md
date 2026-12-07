@@ -13,7 +13,7 @@ Follow these simple step-by-step instructions to run the project on your machine
 ### Step 1: Clone the Repository
 Open your terminal (or Command Prompt) and run:
 ```bash
-git clone [<YOUR-GITHUB-REPOSITORY-URL>](https://github.com/itamarrot1/oop-project_1.git)
+git clone https://github.com/itamarrot1/oop-project_1.git
 cd oop-proj_1
 ```
 
