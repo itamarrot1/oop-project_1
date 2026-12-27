@@ -16,6 +16,9 @@ SIZE = 100
 SQUARE = [(5, 5, 50), (5, 95, 50), (95, 5, 50), (95, 95, 50)]
 TRAPEZOID = [(30, 5, 50), (5, 95, 50), (70, 5, 50), (95, 95, 50)]
 TRIANGLE = [(50, 5, 50), (5, 95, 50), (95, 95, 50)]
+# The height of these frames is different from their width.
+LOW = [(5, 30, 50), (5, 70, 50), (95, 30, 50), (95, 70, 50)]
+HIGH = [(50, 5, 50), (20, 95, 50), (80, 95, 50)]
 
 
 def ball(center, radius):
@@ -37,9 +40,10 @@ def roundness(image):
     return np.sqrt(spread[0] / spread[1])
 
 
-@pytest.mark.parametrize("points", [SQUARE, TRAPEZOID, TRIANGLE], ids=["square", "trapezoid", "triangle"])
+@pytest.mark.parametrize("points", [SQUARE, TRAPEZOID, TRIANGLE, LOW, HIGH],
+                         ids=["square", "trapezoid", "triangle", "low", "high"])
 def test_slice_of_a_ball_is_a_circle(points):
-    image = project_plane_to_2d(Plane(points), ball((50, 50, 50), 15))
+    image = project_plane_to_2d(Plane(points), ball((50, 60, 50), 9))
     assert roundness(image) == pytest.approx(1, abs=0.03)
 
 
@@ -58,3 +62,17 @@ def test_only_the_inside_of_the_frame_is_drawn(points, expected):
     """In a full volume, the bright part of the image is the area of the frame."""
     image = project_plane_to_2d(Plane(points), full())
     assert np.mean(image > 0) == pytest.approx(expected, abs=0.03)
+
+
+def test_every_pixel_is_the_right_voxel():
+    """With one pixel for each voxel, the image is exactly the slice of the volume."""
+    data = np.random.default_rng(1).integers(1, 255, (SIZE, SIZE, SIZE), np.uint8)
+    end = SIZE - 1
+    plane = Plane([(0, 0, 50), (0, end, 50), (end, 0, 50), (end, end, 50)])
+    image = project_plane_to_2d(plane, DenseMatrix3D(data), resolution=SIZE)
+    assert np.array_equal(image, data[:, :, 50].T)
+
+
+def test_points_on_one_line_are_an_error():
+    with pytest.raises(ValueError):
+        project_plane_to_2d(Plane([(0, 0, 0), (10, 10, 10), (20, 20, 20)]), full())

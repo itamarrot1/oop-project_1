@@ -65,9 +65,9 @@ The order of the points:
 |---|---|---|
 | F5 | Each pixel gets the value of the closest voxel | ✅ |
 | F6 | A pixel outside the volume is black | ✅ |
-| F7 | The image keeps the true shape: a round object looks round in a square, a trapezoid and a triangle | 🟡 squares only |
-| F8 | The top of the frame is at the top of the image | ⬜ |
-| F9 | All 4 points of a trapezoid are used, and a pixel outside the frame is black | ⬜ |
+| F7 | The image keeps the true shape: a round object looks round in a square, a trapezoid and a triangle | ✅ |
+| F8 | The top of the frame is at the top of the image | ✅ |
+| F9 | All 4 points of a trapezoid are used, and a pixel outside the frame is black | ✅ |
 | F10 | The size of the image fits the size of the plane | ⬜ always 256 x 256 |
 
 ### 3.3 Planes that are not valid
@@ -76,7 +76,7 @@ Lengths and distances are compared with a tolerance of 0.001.
 
 | ID | Requirement | Status |
 |---|---|---|
-| F11 | Reject a plane when its sides are not equal, all its points are on one line, its 4 points are not on one plane, or a coordinate is `inf` or `nan` | ⬜ |
+| F11 | Reject a plane when its sides are not equal, all its points are on one line, its 4 points are not on one plane, or a coordinate is `inf` or `nan` | 🟡 only points on one line |
 | F12 | Show an error frame for a plane that is not valid, and continue to the next planes | ⬜ |
 
 ### 3.4 Video
@@ -126,7 +126,7 @@ P1 and P2 are met only at 256 x 256. At 512 x 512 the submitted version reaches 
 
 | ID | Requirement | Status |
 |---|---|---|
-| N1 | Automated tests check the values and the shape of the image, and not only its size | 🟡 the shape tests are ready, and will be added with the fix |
+| N1 | Automated tests check the values and the shape of the image, and not only its size | ✅ `tests/test_geometry.py` |
 | N2 | The code that computes slices does not depend on the UI | ✅ |
 | N3 | The UI needs no installation except the Python packages in `requirements.txt` | ✅ |
 | N4 | The server of the UI can be reached only from the same computer | ✅ |

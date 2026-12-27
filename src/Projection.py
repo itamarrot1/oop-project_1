@@ -1,49 +1,81 @@
 import numpy as np
-import src.Plane as Plane
-import src.DenseMatrix3D as DenseMatrix3D
+
+from src.DenseMatrix3D import DenseMatrix3D
+from src.Plane import Plane
+
+EPS = 0.001
+
+
+def frame_corners(plane: Plane):
+    """
+    The corners of the frame: a1, a2 at the top and b, c at the base.
+    The order in the CSV is a1, b, a2, c. In a triangle (a, b, c) both top corners are a.
+    """
+    points = plane.get_points_as_numpy()
+    if len(points) == 3:
+        a, b, c = points
+        return a, a, b, c
+    a1, b, a2, c = points
+    return a1, a2, b, c
+
+
+def square_around_frame(plane: Plane):
+    """
+    The square in the volume that the image shows. It surrounds a frame of any shape, with the frame in its center.
+    Returns its top left corner, and the vectors along its top side and its left side.
+    Both vectors have the same length, so the image is never stretched.
+    """
+    a1, a2, b, c = frame_corners(plane)
+    top, base = (a1 + a2) / 2, (b + c) / 2
+    right = (a2 - a1) + (c - b)
+    down = base - top
+    height, length = np.linalg.norm(down), np.linalg.norm(right)
+    if np.linalg.norm(np.cross(right, down)) <= EPS * length * height:   # the two directions are the same
+        raise ValueError("The points of the plane are on one line.")
+
+    side = max(np.linalg.norm(a2 - a1), np.linalg.norm(c - b), height)
+    right = right / length * side
+    down = down / height * side
+    return (top + base) / 2 - right / 2 - down / 2, right, down
+
+
+def pixels_in_frame(plane: Plane, side: float, resolution: int) -> np.ndarray:
+    """
+    Marks the pixels that are inside the frame.
+    Two points go down together, from a1 to b and from a2 to c. In each row, the frame is between them.
+    """
+    a1, a2, b, c = frame_corners(plane)
+    top_width, base_width = np.linalg.norm(a2 - a1), np.linalg.norm(c - b)
+    height = np.linalg.norm((b + c) / 2 - (a1 + a2) / 2)
+
+    from_center = np.linspace(-side / 2, side / 2, resolution)   # the distance of each row and column
+    progress = from_center / height + 0.5                        # 0 at the top of the frame, 1 at its base
+    width = top_width + progress * (base_width - top_width)      # the distance between the two points
+    in_height = np.abs(from_center) <= height / 2 + EPS
+    in_width = np.abs(from_center) <= width[:, np.newaxis] / 2 + EPS
+    return in_height[:, np.newaxis] & in_width
 
 
 def project_plane_to_2d(plane: Plane, volume: DenseMatrix3D, resolution: int = 256) -> np.ndarray:
     """
-    Projects a 3D plane into a 2D matrix of a predefined size.
-    Uses NumPy for fast parallelized vector calculations without slow loops.
+    Creates the image of the part of the volume that is inside the frame of the plane.
+    The top of the frame is at the top of the image. Pixels outside the frame or the volume are 0.
     """
-    if plane is None or not hasattr(plane, 'get_points_as_numpy'):
-        raise ValueError("Invalid plane object provided.")
-    
-    # 1. Extract plane points as a NumPy array
-    points = plane.get_points_as_numpy()
-    if points.shape[0] < 3:
-        raise ValueError("A plane must be defined by at least 3 points.")
+    # 1. Find where the image lies in the volume
+    origin, right, down = square_around_frame(plane)
 
-    # 2. Define origin point and direction vectors on the plane
-    origin = points[0]
-    u_vector = points[1] - origin
-    v_vector = points[2] - origin
+    # 2. Compute the place of all the pixels together. Shape: (resolution, resolution, 3)
+    steps = np.linspace(0, 1, resolution, dtype=np.float32)[:, np.newaxis]
+    places = (origin + steps * down)[:, np.newaxis] + steps * right
 
-    # 3. Create a 2D coordinate grid with predefined resolution
-    u_coords = np.linspace(0, 1, resolution, dtype=np.float32)
-    v_coords = np.linspace(0, 1, resolution, dtype=np.float32)
-    uu, vv = np.meshgrid(u_coords, v_coords)
+    # 3. Find the closest voxel of each pixel
+    voxels = np.rint(places).astype(np.intp)
+    in_volume = ((voxels >= 0) & (voxels < volume.shape)).all(axis=-1)
+    visible = in_volume & pixels_in_frame(plane, np.linalg.norm(right), resolution)
 
-    # 4. Parallelized vector mapping to 3D world coordinates
-    # Shape: (resolution, resolution, 3)
-    grid_3d = origin + (uu[..., np.newaxis] * u_vector) + (vv[..., np.newaxis] * v_vector)
-
-    # 5. Extract volume dimensions for bounds checking
-    vol_shape = volume.shape  # or volume._data.shape
-    valid_mask = (
-        (grid_3d[..., 0] >= 0) & (grid_3d[..., 0] < vol_shape[0]) &
-        (grid_3d[..., 1] >= 0) & (grid_3d[..., 1] < vol_shape[1]) &
-        (grid_3d[..., 2] >= 0) & (grid_3d[..., 2] < vol_shape[2])
-    )
-    # Convert to integer indices with clipping to handle points outside the volume
-    x_indices = np.clip(np.round(grid_3d[..., 0]), 0, vol_shape[0] - 1).astype(np.intp)
-    y_indices = np.clip(np.round(grid_3d[..., 1]), 0, vol_shape[1] - 1).astype(np.intp)
-    z_indices = np.clip(np.round(grid_3d[..., 2]), 0, vol_shape[2] - 1).astype(np.intp)
-
-    # 6. Vectorized voxel sampling from the volume matrix
-    projected_image = volume.get_voxels(x_indices, y_indices, z_indices).copy()
-    projected_image[~valid_mask] = 0
-
-    return projected_image
+    # 4. Copy the values of the visible pixels, and leave the others black
+    x, y, z = voxels[visible].T
+    values = volume.get_voxels(x, y, z)
+    image = np.zeros((resolution, resolution), dtype=values.dtype)
+    image[visible] = values
+    return image

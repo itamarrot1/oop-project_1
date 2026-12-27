@@ -269,7 +269,10 @@ function drawFrame(ctx, scale, shown, place) {
   ctx.lineCap = "round";
   line(a1, a2, "#ffffff90", 1.5); line(b, c, "#ffffff90", 1.5);
   line(a1, b, LEFT, 3); line(a2, c, RIGHT, 3);
-  if (slice && state.built < 1) line(pointAt(0, state.built), pointAt(1, state.built), ROW, 3);
+  if (slice && state.built < 1) {                    // the row goes down between the two sides of the frame
+    const top = placeOf(a1)[1], t = clamp((state.built - top) / (placeOf(b)[1] - top), 0, 1);
+    line(mix(a1, b, t), mix(a2, c, t), ROW, 3);
+  }
   if (state.hover) point(state.hover.point, PIXEL, 6);
 }
 
