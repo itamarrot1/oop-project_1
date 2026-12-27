@@ -1,36 +1,59 @@
 """The backend of the UI: python server.py, and open http://localhost:8130
 
-The browser only sends the points of a plane and shows the image it gets back.
-The image is computed here, by the same classes that Ex0.py uses.
+The browser only sends files and planes, and shows what it gets back.
+Everything is computed here, by the same classes that Ex0.py uses.
 """
 import base64
 import json
 import sys
+import tempfile
+import threading
 import time
-from functools import lru_cache, partial
+from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import unquote
 
 import cv2
 import numpy as np
 
+from pipeline import create_video, make_frame
+from src.CSVPointLoader import CSVPointLoader
 from src.DenseMatrix3D import DenseMatrix3D
 from src.Plane import Plane
 from src.Projection import project_plane_to_2d
 from src.VolumeLoader import VolumeLoader
+from ui.build_volumes import prepare
 
 ROOT = Path(__file__).resolve().parent
-VOLUMES = {
-    "head": "MRHead_1.nrrd",
-    "croissant": "croissant.nrrd",
-    "cake": "biscuit_cake.nrrd",
-}
+DATA = ROOT / "data"
 ALGORITHM = "הגרסה שהגשתי"
+MAX_UPLOAD = 2 ** 30
+
+# The files of each object. "custom" is added when the user opens a file.
+FILES = {
+    "head": {"nrrd": DATA / "nrrd" / "MRHead_1.nrrd", "csv": DATA / "csvFiles" / "head.csv", "csv_name": "head.csv"},
+    "croissant": {"nrrd": DATA / "nrrd" / "croissant.nrrd", "csv": DATA / "csvFiles" / "croissant.csv", "csv_name": "croissant.csv"},
+    "cake": {"nrrd": DATA / "nrrd" / "biscuit_cake.nrrd", "csv": DATA / "csvFiles" / "biscuit_cake.csv", "csv_name": "biscuit_cake.csv"},
+}
+volumes = {}                                    # name: DenseMatrix3D, loaded once
+video = {"state": "none"}                       # none, running, done or failed
+lock = threading.Lock()
+work_folder = tempfile.TemporaryDirectory(prefix="mpr_ui_", ignore_cleanup_errors=True)
+WORK = Path(work_folder.name)
 
 
-@lru_cache(maxsize=None)
+def check_name(name):
+    if name not in FILES:
+        raise ValueError(f"Unknown volume: {name}")
+
+
 def load_volume(name):
-    return DenseMatrix3D(VolumeLoader(str(ROOT / "data" / "nrrd" / VOLUMES[name])).load())
+    check_name(name)
+    with lock:
+        if name not in volumes:
+            volumes[name] = DenseMatrix3D(VolumeLoader(str(FILES[name]["nrrd"])).load())
+        return volumes[name]
 
 
 def image_position(points):
@@ -52,8 +75,7 @@ def compute_slice(name, points):
     image = project_plane_to_2d(plane, volume)
     milliseconds = (time.perf_counter() - start) * 1000
 
-    frame = cv2.normalize(image, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
-    png = cv2.imencode(".png", frame)[1]
+    png = cv2.imencode(".png", make_frame(image))[1]
     position = image_position(plane.get_points_as_numpy())
     return {
         "image": base64.b64encode(png).decode("ascii"),
@@ -63,22 +85,138 @@ def compute_slice(name, points):
     }
 
 
+def read_slice_request(body):
+    request = json.loads(body)
+    points = np.asarray(request["points"], dtype=np.float32)
+    if points.shape not in ((3, 3), (4, 3)) or not np.isfinite(points).all():
+        raise ValueError("A plane is 3 or 4 points of 3 numbers")
+    check_name(request["volume"])
+    return request["volume"], points
+
+
+def open_nrrd(path):
+    """Opens a file of the user as the object "custom", and returns it for the 3D view."""
+    with open(path, "rb") as file:
+        header = file.read(2 ** 16).split(b"\n\n")[0].lower()
+    if b"data file:" in header or b"datafile:" in header:
+        raise ValueError("The NRRD header points to another file. Save the volume as one .nrrd file")
+    loader = VolumeLoader(str(path))
+    data = loader.load()
+    if data.ndim != 3 or min(data.shape) < 2:
+        raise ValueError(f"The file must have 3 dimensions, but its size is {data.shape}")
+    view = prepare(data, loader.get_header())
+    with lock:
+        FILES["custom"] = {"nrrd": path, "csv": None, "csv_name": ""}
+        volumes["custom"] = DenseMatrix3D(data)
+    return view
+
+
+def read_planes(name):
+    check_name(name)
+    if FILES[name]["csv"] is None:
+        return {"name": "", "planes": []}
+    planes = CSVPointLoader(str(FILES[name]["csv"])).load_planes()
+    return {"name": FILES[name]["csv_name"], "planes": [plane.get_points_as_numpy().tolist() for plane in planes]}
+
+
+def open_csv(name, path, file_name):
+    """Uses a CSV file of the user for one object; a file with an error changes nothing."""
+    check_name(name)
+    if not CSVPointLoader(str(path)).load_planes():
+        raise ValueError("There are no planes in the file")
+    FILES[name].update(csv=path, csv_name=file_name)
+    return read_planes(name)
+
+
+def start_video(name):
+    """Creates the video in the background, so that the browser can show the progress."""
+    volume = load_volume(name)
+    if FILES[name]["csv"] is None:
+        raise ValueError("Choose a CSV file first")
+    planes = CSVPointLoader(str(FILES[name]["csv"])).load_planes()
+    with lock:
+        if video["state"] == "running":
+            raise ValueError("A video is being created now")
+        video.clear()
+        video.update(state="running", volume=name, done=0, total=len(planes))
+
+    def run():
+        try:
+            result = create_video(volume, planes, WORK / "video.mp4", lambda done: video.update(done=done))
+            video.update(result, state="done")
+        except Exception as error:
+            video.update(state="failed", error=str(error))
+
+    threading.Thread(target=run, daemon=True).start()
+    return dict(video)
+
+
 class Handler(SimpleHTTPRequestHandler):
-    """Serves the files of ui/, and POST /api/slice with {"volume": name, "points": [[x, y, z], ...]}."""
+    """Serves the files of ui/ and these addresses:
+
+    POST /api/slice           {"volume": name, "points": [[x, y, z], ...]} -> the image of one plane
+    POST /api/nrrd            the bytes of an NRRD file -> the volume for the 3D view
+    POST /api/csv/<volume>    the bytes of a CSV file -> its planes
+    GET  /api/planes/<volume> the planes of the current CSV file
+    POST /api/video/<volume>  starts to create the video
+    GET  /api/video           the progress, and the measurements at the end
+    GET  /api/video.mp4       the video itself
+    """
+
+    def do_GET(self):
+        if not self.path.startswith("/api/"):
+            return super().do_GET()
+        action, _, name = self.path[5:].partition("/")
+        if action == "planes":
+            return self.answer(read_planes, name)
+        if action == "video":
+            return self.answer(dict, video)
+        if action == "video.mp4" and video["state"] == "done":
+            return self.send_video()
+        self.send_json(404, {"error": "Unknown address"})
 
     def do_POST(self):
-        if self.path != "/api/slice":
-            return self.send_json(404, {"error": "Unknown address"})
+        action, _, name = self.path.removeprefix("/api/").partition("/")
+        origin = self.headers.get("Origin")
+        if origin and origin.split("//")[-1] != self.headers.get("Host"):
+            return self.send_json(403, {"error": "Only the UI may send requests"})
+        length = int(self.headers.get("Content-Length") or 0)
+        if length > MAX_UPLOAD:
+            return self.send_json(413, {"error": "The file is larger than 1 GB"})
+        if action == "slice":
+            body = self.rfile.read(length)
+            return self.answer(lambda: compute_slice(*read_slice_request(body)))
+        if action == "nrrd":
+            return self.answer(open_nrrd, self.save_upload(length, ".nrrd"))
+        if action == "csv":
+            return self.answer(open_csv, name, self.save_upload(length, ".csv"),
+                               unquote(self.headers.get("X-File-Name", "")))
+        if action == "video":
+            return self.answer(start_video, name)
+        self.send_json(404, {"error": "Unknown address"})
+
+    def save_upload(self, length, suffix):
+        with tempfile.NamedTemporaryFile(dir=WORK, suffix=suffix, delete=False) as file:
+            while length > 0 and (part := self.rfile.read(min(length, 2 ** 20))):
+                file.write(part)
+                length -= len(part)
+        return Path(file.name)
+
+    def answer(self, function, *args):
+        """Sends the result of the function as JSON, or its error as a message for the user."""
         try:
-            request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            points = np.asarray(request["points"], dtype=np.float32)
-            if request["volume"] not in VOLUMES:
-                raise ValueError(f"Unknown volume: {request['volume']}")
-            if points.shape not in ((3, 3), (4, 3)) or not np.isfinite(points).all():
-                raise ValueError("A plane is 3 or 4 points of 3 numbers")
-        except (KeyError, TypeError, ValueError) as error:
-            return self.send_json(400, {"error": str(error)})
-        self.send_json(200, compute_slice(request["volume"], points))
+            self.send_json(200, function(*args))
+        except Exception as error:
+            self.send_json(400, {"error": str(error) or type(error).__name__})
+
+    def send_video(self):
+        content = (WORK / "video.mp4").read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", "video/mp4")
+        self.send_header("Content-Disposition", f'attachment; filename="{video["volume"]}.mp4"')
+        self.send_header("Content-Length", str(len(content)))
+        self.end_headers()
+        self.wfile.write(content)
 
     def send_json(self, status, content):
         body = json.dumps(content).encode("utf-8")

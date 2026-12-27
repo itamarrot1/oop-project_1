@@ -9,10 +9,15 @@
 <body>
 <header>
   <h1>מה יש בפנים?</h1>
+  <div class="segment" id="modes" role="group" aria-label="מה עושים">
+    <button data-mode="free">חיתוך חופשי</button>
+    <button data-mode="files">מקבצים לסרטון</button>
+  </div>
   <div class="segment" id="objects" role="group" aria-label="מה חותכים">
     <button data-object="head">ראש</button>
     <button data-object="croissant">קרואסון</button>
     <button data-object="cake">עוגה</button>
+    <button data-object="custom" id="custom" hidden></button>
   </div>
 </header>
 
@@ -38,7 +43,32 @@
 
   <p class="story" id="story" aria-live="off"></p>
 
-  <section class="controls">
+  <section class="controls" id="files" hidden>
+    <div class="group">
+      <h2>הקבצים</h2>
+      <div class="file"><span>הגוף</span><bdi id="nrrdName"></bdi><button id="openNrrd">פתח nrrd</button></div>
+      <div class="file"><span>המישורים</span><bdi id="csvName"></bdi><button id="openCsv">פתח csv</button></div>
+      <input type="file" id="nrrdFile" accept=".nrrd" hidden><input type="file" id="csvFile" accept=".csv" hidden>
+      <label class="slider"><span>מישור</span><input id="plane" type="range" min="0" max="0" step="1"><output id="planeOut"></output></label>
+      <button class="action" id="browse">עבור על המישורים</button>
+      <p class="error" id="fileError" role="alert" hidden></p>
+    </div>
+    <div class="group">
+      <h2>הסרטון והמהירות</h2>
+      <p class="explain" id="videoText"></p>
+      <progress id="progress" max="1" value="0" hidden></progress>
+      <div id="result" hidden>
+        <p class="fps"><b id="fps"></b> פריימים בשנייה</p>
+        <p class="explain" id="summary"></p>
+        <div class="parts" id="parts" aria-hidden="true"><i></i><i></i><i></i></div>
+        <ul class="legend" id="legend"></ul>
+      </div>
+      <button class="action primary" id="createVideo">צור סרטון</button>
+      <a class="action button" id="download" href="/api/video.mp4" hidden>הורד mp4</a>
+    </div>
+  </section>
+
+  <section class="controls" id="free">
     <div class="group">
       <h2>הסכין</h2>
       <div class="presets" id="presets" role="group" aria-label="כיוון החתך">

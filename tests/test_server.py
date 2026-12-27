@@ -1,11 +1,16 @@
 """Checks that the UI gets exactly the image that the Python projection computes."""
 import base64
 import json
+import os
+import subprocess
+import sys
 import threading
+import time
 import urllib.error
 import urllib.request
 
 import cv2
+import nrrd
 import numpy as np
 import pytest
 
@@ -55,3 +60,86 @@ def test_page_is_served_and_other_files_are_not(address):
     assert b"app.js" in urllib.request.urlopen(address + "/", timeout=5).read()
     with pytest.raises(urllib.error.HTTPError):
         urllib.request.urlopen(address + "/../server.py", timeout=5)
+
+
+def send(address, path, content=b""):
+    with urllib.request.urlopen(urllib.request.Request(address + path, content), timeout=60) as response:
+        return json.load(response)
+
+
+def get(address, path):
+    with urllib.request.urlopen(address + path, timeout=60) as response:
+        return response.read()
+
+
+def small_nrrd(tmp_path, shape=(20, 30, 40)):
+    path = tmp_path / "small.nrrd"
+    data = np.zeros(shape, np.uint16)
+    data[tuple(slice(5, -5) for _ in shape)] = 900
+    nrrd.write(str(path), data)
+    return path.read_bytes()
+
+
+CSV = b"points,x1,y1,z1,x2,y2,z2,x3,y3,z3\n3,0,0,20,0,29,20,19,0,20\n3,0,0,99,0,29,99,19,0,99\n"
+
+
+def test_files_of_the_user_become_a_video(address, tmp_path):
+    view = send(address, "/api/nrrd", small_nrrd(tmp_path))
+    assert view["size"] == [20, 30, 40]
+    assert json.loads(get(address, "/api/planes/custom"))["planes"] == []
+    assert len(send(address, "/api/csv/custom", CSV)["planes"]) == 2
+
+    send(address, "/api/video/custom")
+    result = wait_for_video(address)
+    assert (result["state"], result["frames"], result["blank"]) == ("done", 2, 1)
+    assert result["fps"] == pytest.approx(result["frames"] / result["seconds"])
+
+
+def wait_for_video(address):
+    for _ in range(600):
+        result = json.loads(get(address, "/api/video"))
+        if result["state"] != "running":
+            return result
+        time.sleep(0.1)
+    raise TimeoutError("The video was not created")
+
+
+def read_frames(path):
+    capture = cv2.VideoCapture(str(path))
+    frames = []
+    while (item := capture.read())[0]:
+        frames.append(item[1])
+    capture.release()
+    return np.array(frames)
+
+
+def test_video_is_the_video_of_ex0(address, tmp_path):
+    """The UI and the original command line program must give the same video."""
+    lines = open("data/csvFiles/head.csv").read().splitlines()
+    csv = tmp_path / "planes.csv"
+    csv.write_text("\n".join([lines[0]] + lines[1::14]))
+    expected = tmp_path / "ex0.mp4"
+    subprocess.run([sys.executable, "Ex0.py", "data/nrrd/MRHead_1.nrrd", str(csv), str(expected)],
+                   check=True, capture_output=True, env={**os.environ, "PYTHONUTF8": "1"})
+
+    send(address, "/api/csv/head", csv.read_bytes())
+    send(address, "/api/video/head")
+    assert wait_for_video(address)["state"] == "done"
+    actual = tmp_path / "ui.mp4"
+    actual.write_bytes(get(address, "/api/video.mp4"))
+    frames = read_frames(expected)
+    assert len(frames) == 20
+    assert np.array_equal(read_frames(actual), frames)
+
+
+@pytest.mark.parametrize("path, content, message", [
+    ("/api/csv/head", b"header\n3,1,2,3\n", "Line 2"),
+    ("/api/csv/head", b"header\n", "no planes"),
+    ("/api/csv/other", CSV, "Unknown volume"),
+    ("/api/nrrd", b"not a volume", "NRRD"),
+    ("/api/nrrd", b"NRRD0004\ntype: short\ndata file: c:/secret.raw\n\n", "another file"),
+], ids=["bad row", "empty csv", "volume", "not nrrd", "detached"])
+def test_bad_file_gets_a_message(address, path, content, message):
+    with pytest.raises(urllib.error.HTTPError) as error:
+        send(address, path, content)
+    assert message.lower() in json.load(error.value)["error"].lower()
