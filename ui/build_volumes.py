@@ -1,8 +1,9 @@
-"""Prepares the NRRD volumes for the browser UI (run from the project root: python ui/build_volumes.py).
+"""Prepares the NRRD volumes for the 3D view of the browser UI (run from the project root: python ui/build_volumes.py).
 
 Each volume is scaled to equal voxel spacing and 8 bits, the noise in the air
 around the object is set to 0, and the result is saved as a gzip inside a .js
-file, so that ui/index.html works by double click, without a server.
+file. The image of the slice does not use these files: server.py computes it
+from the original NRRD files.
 """
 import base64
 import gzip

@@ -28,8 +28,11 @@
       </div>
     </figure>
     <figure>
-      <figcaption>מה שהחתך חושף</figcaption>
-      <div class="screen"><canvas id="slice" aria-label="התמונה הדו־ממדית של החתך"></canvas></div>
+      <figcaption>התמונה מקוד ה־Python <span id="source"></span></figcaption>
+      <div class="screen">
+        <canvas id="slice" aria-label="התמונה הדו־ממדית של החתך"></canvas>
+        <p class="loading" id="problem" hidden>אין תמונה מהשרת. הרץ בתיקיית הפרויקט: python server.py</p>
+      </div>
     </figure>
   </section>
 
@@ -50,15 +53,15 @@
       <button class="action" id="play">פרוס מקצה לקצה</button>
     </div>
     <div class="group">
-      <h2>איך התמונה נבנית</h2>
+      <h2>המסגרת והתמונה</h2>
       <div class="segment" id="shapes" role="group" aria-label="צורת המסגרת">
         <button data-shape="square">ריבוע</button>
         <button data-shape="trapezoid">טרפז</button>
         <button data-shape="triangle">משולש</button>
       </div>
-      <p class="explain"><i class="dot left"></i><i class="dot right"></i> שתי נקודות יורדות יחד לאורך הצלעות. בכל שורה עוברים ביניהן, ולכל פיקסל לוקחים את הצבע מאותו מקום בגוף.</p>
-      <label class="slider"><span>שורה</span><input id="row" type="range" min="0" step="1"><output id="rowOut"></output></label>
-      <button class="action primary" id="scan">הצג את הסריקה</button>
+      <p class="explain">הקוד בונה את התמונה שורה אחר שורה. לכל פיקסל הוא מחשב מקום בגוף, ולוקח משם את הצבע.</p>
+      <label class="slider"><span>שורה</span><input id="row" type="range" min="0" max="1" step="0.004"><output id="rowOut"></output></label>
+      <button class="action primary" id="scan">הצג איך היא נבנית</button>
     </div>
   </section>
 </main>

@@ -49,6 +49,13 @@ python -m pytest -s
 ```
 > 💡 *Note: You can open the generated `mpr_output_video.mp4` file using your system's video player (such as VLC or Windows Media Player).*
 
+### Step 6 (optional): Open the interactive UI
+Cut a head, a croissant or a cake in 3D, and see the image that the Python code computes for the same plane:
+```bash
+python server.py
+```
+Then open http://localhost:8130 in the browser.
+
 ---
 
 
