@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>מה יש בפנים?</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>מה יש בפנים?</h1>
+  <div class="segment" id="objects" role="group" aria-label="מה חותכים">
+    <button data-object="head">ראש</button>
+    <button data-object="croissant">קרואסון</button>
+    <button data-object="cake">עוגה</button>
+  </div>
+</header>
+
+<main>
+  <section class="views">
+    <figure>
+      <figcaption>הגוף והסכין</figcaption>
+      <div class="screen" id="bodyView">
+        <canvas id="gl"></canvas>
+        <canvas id="overlay" aria-label="הגוף התלת־ממדי, חתוך לפי המסגרת"></canvas>
+        <p class="hint" id="hint">גרור כדי להסתכל מסביב</p>
+        <p class="loading" id="loading">טוען…</p>
+      </div>
+    </figure>
+    <figure>
+      <figcaption>מה שהחתך חושף</figcaption>
+      <div class="screen"><canvas id="slice" aria-label="התמונה הדו־ממדית של החתך"></canvas></div>
+    </figure>
+  </section>
+
+  <p class="story" id="story" aria-live="off"></p>
+
+  <section class="controls">
+    <div class="group">
+      <h2>הסכין</h2>
+      <div class="presets" id="presets" role="group" aria-label="כיוון החתך">
+        <button data-turn="90" data-tilt="0">מהצד</button>
+        <button data-turn="0" data-tilt="0">מלפנים</button>
+        <button data-turn="0" data-tilt="90">מלמעלה</button>
+        <button data-turn="40" data-tilt="35">באלכסון</button>
+      </div>
+      <label class="slider"><span>עומק</span><input id="depth" type="range" min="0" max="1" step="0.002"><output id="depthOut"></output></label>
+      <label class="slider"><span>סיבוב</span><input id="turn" type="range" min="-180" max="180"><output id="turnOut"></output></label>
+      <label class="slider"><span>הטיה</span><input id="tilt" type="range" min="-90" max="90"><output id="tiltOut"></output></label>
+      <button class="action" id="play">פרוס מקצה לקצה</button>
+    </div>
+    <div class="group">
+      <h2>איך התמונה נבנית</h2>
+      <div class="segment" id="shapes" role="group" aria-label="צורת המסגרת">
+        <button data-shape="square">ריבוע</button>
+        <button data-shape="trapezoid">טרפז</button>
+        <button data-shape="triangle">משולש</button>
+      </div>
+      <p class="explain"><i class="dot left"></i><i class="dot right"></i> שתי נקודות יורדות יחד לאורך הצלעות. בכל שורה עוברים ביניהן, ולכל פיקסל לוקחים את הצבע מאותו מקום בגוף.</p>
+      <label class="slider"><span>שורה</span><input id="row" type="range" min="0" step="1"><output id="rowOut"></output></label>
+      <button class="action primary" id="scan">הצג את הסריקה</button>
+    </div>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
