@@ -42,7 +42,7 @@ The code as it was submitted for assignment 1 (git tag `v1-submitted`). NumPy co
 
 ![The video of the head](v1/images/head.gif)
 
-Videos: [head](v1/videos/head.mp4), [croissant](v1/videos/croissant.mp4), [cake](v1/videos/cake.mp4).
+The report that was submitted: [results.md](v1/results.md). Videos: [head](v1/videos/head.mp4), [croissant](v1/videos/croissant.mp4), [cake](v1/videos/cake.mp4).
 
 ### Speed
 

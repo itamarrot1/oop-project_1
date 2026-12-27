@@ -1,5 +1,5 @@
 "use strict";
-/* This file only shows things. The image of the slice comes from the Python code, through server.py.
+/* This file only shows things. The image of the slice comes from the Python code, through src/server.py.
 
    Directions in the UI: X = the left side of the body, Y = up, Z = to the front.
    In the files x goes to the back, y goes down and z goes to the right side,
@@ -409,7 +409,7 @@ async function choose(name) {
     $("loading").hidden = true;
   } catch (error) {
     console.error(error);
-    $("loading").textContent = "הגוף לא נטען. ודא שהשרת רץ: python server.py";
+    $("loading").textContent = "הגוף לא נטען. ודא שהשרת רץ: python -m src.server";
   }
 }
 
