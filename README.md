@@ -14,7 +14,7 @@ Follow these simple step-by-step instructions to run the project on your machine
 Open your terminal (or Command Prompt) and run:
 ```bash
 git clone https://github.com/itamarrot1/oop-project_1.git
-cd oop-proj_1
+cd oop-project_1
 ```
 
 ### Step 2: (Optional but Recommended) Create a Virtual Environment
@@ -52,12 +52,26 @@ python -m pytest -s
 ### Step 6 (optional): Open the interactive UI
 Cut a head, a croissant or a cake in 3D, and see the image that the Python code computes for the same plane:
 ```bash
-python server.py
+python -m src.server
 ```
 Then open http://localhost:8130 in the browser.
 
 The second tab runs the whole pipeline of `Ex0.py` on files that you choose: it reads an NRRD and a CSV file,
 creates the MP4 video, and shows the measured FPS.
+
+---
+
+## 📁 Project Structure
+
+| Path | What is in it |
+|---|---|
+| `Ex0.py` | The main program: NRRD + CSV -> MP4 |
+| `src/` | All the Python code: loading the files, the projection, the video and the server of the UI |
+| `ui/` | The web page itself (HTML, CSS, JavaScript) and the 3D models that it shows |
+| `tests/` | The automated tests |
+| `benchmarks/` | The script that measures the speed of each version |
+| `data/` | The NRRD volumes and the CSV files of the planes |
+| `docs/` | The documents. Start with [progress.md](docs/progress.md): the results of each version |
 
 ---
 

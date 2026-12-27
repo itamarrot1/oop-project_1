@@ -1,4 +1,4 @@
-"""The backend of the UI: python server.py, and open http://localhost:8130
+"""The backend of the UI: python -m src.server, and open http://localhost:8130
 
 The browser only sends files and planes, and shows what it gets back.
 Everything is computed here, by the same classes that Ex0.py uses.
@@ -17,15 +17,15 @@ from urllib.parse import unquote
 import cv2
 import numpy as np
 
-from pipeline import create_video, make_frame
 from src.CSVPointLoader import CSVPointLoader
 from src.DenseMatrix3D import DenseMatrix3D
 from src.Plane import Plane
 from src.Projection import project_plane_to_2d
 from src.VolumeLoader import VolumeLoader
-from ui.build_volumes import prepare
+from src.build_volumes import prepare
+from src.pipeline import create_video, make_frame
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
 ALGORITHM = "הגרסה שהגשתי"
 MAX_UPLOAD = 2 ** 30

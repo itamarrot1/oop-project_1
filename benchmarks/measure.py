@@ -18,10 +18,10 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from pipeline import create_video
 from src.CSVPointLoader import CSVPointLoader
 from src.DenseMatrix3D import DenseMatrix3D
 from src.VolumeLoader import VolumeLoader
+from src.pipeline import create_video
 
 OBJECTS = {"head": "MRHead_1", "croissant": "croissant", "cake": "biscuit_cake"}
 RUNS = 5                                  # runs of the whole CSV file, at 256 x 256

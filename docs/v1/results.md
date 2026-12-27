@@ -3,8 +3,8 @@
 
 
 ### 🖼️ Pipeline Output Screenshot
-![MPR Pipeline Output](../head_result.png)
-![MPR Pipeline Output](../head_img.png)
+![MPR Pipeline Output](images/head_result.png)
+![MPR Pipeline Output](images/head_img.png)
 ## 1. Objective
 To evaluate the correctness, robustness, and rendering performance of the 3D Medical Imaging Processing Pipeline by executing a Multi-Planar Reconstruction (MPR) projection on a 3D volume dataset using vectorized NumPy operations.
 

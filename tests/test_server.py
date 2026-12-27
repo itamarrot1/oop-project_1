@@ -14,9 +14,9 @@ import nrrd
 import numpy as np
 import pytest
 
-from server import load_volume, make_server
 from src.CSVPointLoader import CSVPointLoader
 from src.Projection import project_plane_to_2d
+from src.server import load_volume, make_server
 
 
 @pytest.fixture(scope="module")
@@ -59,7 +59,7 @@ def test_bad_request_gets_an_error(address, content):
 def test_page_is_served_and_other_files_are_not(address):
     assert b"app.js" in urllib.request.urlopen(address + "/", timeout=5).read()
     with pytest.raises(urllib.error.HTTPError):
-        urllib.request.urlopen(address + "/../server.py", timeout=5)
+        urllib.request.urlopen(address + "/../src/server.py", timeout=5)
 
 
 def send(address, path, content=b""):
