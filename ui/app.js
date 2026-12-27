@@ -1,5 +1,7 @@
 "use strict";
-/* Directions in the UI: X = the left side of the body, Y = up, Z = to the front.
+/* This file only shows things. The image of the slice comes from the Python code, through server.py.
+
+   Directions in the UI: X = the left side of the body, Y = up, Z = to the front.
    In the files x goes to the back, y goes down and z goes to the right side,
    so a point (X, Y, Z) is the voxel (-Z, -Y, -X), measured from the center. */
 
@@ -11,7 +13,7 @@ const mix = (a, b, t) => add(a, add(b, a, -1), t);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const wrap = (deg) => ((deg + 540) % 360) - 180;
 const RAD = Math.PI / 180;
-const LEFT = "#2f7fe0", RIGHT = "#e8782a", PIXEL = "#ff4fa0";
+const LEFT = "#2f7fe0", RIGHT = "#e8782a", PIXEL = "#ff4fa0", ROW = "#ffe14d";
 const FOV = Math.tan(14 * RAD);
 
 const OBJECTS = {
@@ -22,8 +24,8 @@ const OBJECTS = {
 const SHAPES = { square: { top: 1, size: 1 }, trapezoid: { top: 0.5, size: 1.2 }, triangle: { top: 0, size: 1.35 } };
 
 const volumes = {};
-const state = { object: "head", shape: "square", turn: 90, tilt: 0, depth: 0.5, row: 0, camTurn: 38, camTilt: 16, hover: null };
-let vol = null, frame = null, image = null, animation = 0, dirty = false;
+const state = { object: "head", shape: "square", turn: 90, tilt: 0, depth: 0.5, built: 1, camTurn: 38, camTilt: 16, hover: null };
+let vol = null, frame = null, slice = null, animation = 0, dirty = false;
 
 /* ---------- volumes ---------- */
 
@@ -65,9 +67,11 @@ function measure(v) {
   v.size2 = 2 * Math.max(...v.extent);
 }
 
-const toVoxel = (p) => [vol.mid[0] - p[2], vol.mid[1] - p[1], vol.mid[2] - p[0]];
+/* From a point in the UI to a voxel in the NRRD file, and back. */
+const toFile = (p) => [2, 1, 0].map((axis, i) => (vol.mid[i] - p[axis]) * vol.ratio[i] + (vol.ratio[i] - 1) / 2);
+const fromFile = (v) => [2, 1, 0].map((i) => vol.mid[i] - (v[i] - (vol.ratio[i] - 1) / 2) / vol.ratio[i]);
 
-/* ---------- the frame and its image ---------- */
+/* ---------- the frame, and its image from the server ---------- */
 
 /* The frame has the corners a1, a2 (top) and b, c (bottom); a triangle has a1 = a2. */
 function makeFrame() {
@@ -85,26 +89,51 @@ function makeFrame() {
   };
 }
 
-/* The scan: two points go down a1-b and a2-c together, and every row is sampled between them. */
-function makeImage() {
-  const { a1, a2, b, c, size, right } = frame, [sx, sy, sz] = vol.size;
-  const out = new ImageData(size + 1, size + 1);
-  for (let row = 0; row <= size; row++) {
-    const p1 = mix(a1, b, row / size), p2 = mix(a2, c, row / size);
-    const width = Math.round(dot(add(p2, p1, -1), right)), start = Math.round((size - width) / 2);
-    for (let i = 0; i <= width; i++) {
-      const [x, y, z] = toVoxel(add(p1, right, i)).map(Math.round);
-      const inside = x >= 0 && y >= 0 && z >= 0 && x < sx && y < sy && z < sz;
-      const k = 4 * (row * (size + 1) + start + i);
-      out.data[k] = out.data[k + 1] = out.data[k + 2] = inside ? vol.data[x + sx * (y + sy * z)] : 0;
-      out.data[k + 3] = 255;
-    }
+let asking = false, askAgain = false;
+
+/* Sends the points of the frame, in the order of the CSV. While one request runs, only the last change waits. */
+async function askForSlice() {
+  if (asking) { askAgain = true; return; }
+  asking = true;
+  const asked = frame, name = state.object;
+  const points = (frame.top ? [frame.a1, frame.b, frame.a2, frame.c] : [frame.a1, frame.b, frame.c]).map(toFile);
+  try {
+    const response = await fetch("/api/slice", { method: "POST", body: JSON.stringify({ volume: name, points }) });
+    const answer = await response.json();
+    if (!response.ok) throw new Error(answer.error);
+    const image = new Image();
+    image.src = "data:image/png;base64," + answer.image;
+    await image.decode();
+    if (name === state.object) showSlice(asked, answer, image);
+  } catch (error) {
+    console.error(error);
+    slice = null;
+    $("source").textContent = "";
+    $("problem").hidden = false;
   }
+  asking = false;
+  if (askAgain) { askAgain = false; askForSlice(); }
+  refresh();
+}
+
+function showSlice(asked, answer, image) {
   const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = size + 1;
-  canvas.getContext("2d").putImageData(out, 0, 0);
-  canvas.pixels = out.data;
-  return canvas;
+  canvas.width = image.width; canvas.height = image.height;
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(image, 0, 0);
+  const origin = fromFile(answer.origin);
+  const arrow = (v) => add(fromFile(add(answer.origin, v)), origin, -1);
+  slice = { frame: asked, canvas, pixels: ctx.getImageData(0, 0, image.width, image.height).data, origin, right: arrow(answer.right), down: arrow(answer.down) };
+  $("problem").hidden = true;
+  $("source").innerHTML = `${answer.algorithm}, <bdi dir="ltr">${answer.milliseconds.toFixed(1)} ms</bdi>`;
+}
+
+/* A place in the image (0 to 1 to the right and down) to a point in the body, and back. */
+const pointAt = (u, v) => add(add(slice.origin, slice.right, u), slice.down, v);
+function placeOf(p) {
+  const q = add(p, slice.origin, -1), { right: a, down: b } = slice;
+  const aa = dot(a, a), bb = dot(b, b), ab = dot(a, b), k = aa * bb - ab * ab;
+  return [(dot(q, a) * bb - dot(q, b) * ab) / k, (dot(q, b) * aa - dot(q, a) * ab) / k];
 }
 
 /* ---------- 3D view ---------- */
@@ -211,58 +240,57 @@ function fit(canvas) {
   return scale;
 }
 
-/* Draws the frame, the two points and the scanned row, the same way in both views. */
-function drawFrame(ctx, scale, place) {
-  const line = (p, q, color, width, dash = []) => {
-    ctx.beginPath(); ctx.setLineDash(dash.map((d) => d * scale));
-    ctx.moveTo(...place(p)); ctx.lineTo(...place(q));
+/* Draws the frame and the row that is built now, the same way in both views. */
+function drawFrame(ctx, scale, shown, place) {
+  const line = (p, q, color, width) => {
+    ctx.beginPath(); ctx.moveTo(...place(p)); ctx.lineTo(...place(q));
     ctx.strokeStyle = color; ctx.lineWidth = width * scale; ctx.stroke();
   };
   const point = (p, color, r) => {
     ctx.beginPath(); ctx.arc(...place(p), r * scale, 0, 7);
     ctx.fillStyle = color; ctx.fill();
-    ctx.setLineDash([]); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2 * scale; ctx.stroke();
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 2 * scale; ctx.stroke();
   };
-  const { a1, a2, b, c, size } = frame, t = state.row / size, scanning = state.row < size;
+  const { a1, a2, b, c } = shown;
   ctx.lineCap = "round";
   line(a1, a2, "#ffffff90", 1.5); line(b, c, "#ffffff90", 1.5);
   line(a1, b, LEFT, 3); line(a2, c, RIGHT, 3);
-  const p1 = mix(a1, b, t), p2 = mix(a2, c, t);
-  if (scanning) { line(p1, p2, "#fff", 2); point(p1, LEFT, 6); point(p2, RIGHT, 6); }
+  if (slice && state.built < 1) line(pointAt(0, state.built), pointAt(1, state.built), ROW, 3);
   if (state.hover) point(state.hover.point, PIXEL, 6);
 }
 
 function sliceLayout() {
   const canvas = $("slice"), pad = 16 * (window.devicePixelRatio || 1);
-  const side = Math.min(canvas.width, canvas.height) - 2 * pad;
-  return { x: (canvas.width - side) / 2, y: (canvas.height - side) / 2, k: side / frame.size };
+  const k = Math.min((canvas.width - 2 * pad) / slice.canvas.width, (canvas.height - 2 * pad) / slice.canvas.height);
+  const w = slice.canvas.width * k, h = slice.canvas.height * k;
+  return { x: (canvas.width - w) / 2, y: (canvas.height - h) / 2, w, h };
 }
 
 function render() {
   dirty = false;
   if (!vol) return;
-  if (!frame) { frame = makeFrame(); image = makeImage(); }
-  const cam = camera();
+    const cam = camera();
   if (gl) { fit($("gl")); drawBody(cam); }
 
   const over = $("overlay"), s1 = fit(over), c1 = over.getContext("2d");
   c1.clearRect(0, 0, over.width, over.height);
   const zoom = Math.min(over.width, over.height) / 2 / FOV;
-  drawFrame(c1, s1, (p) => {
+  drawFrame(c1, s1, frame, (p) => {
     const v = add(p, cam.eye, -1), z = dot(v, cam.forward);
     return [over.width / 2 + dot(v, cam.right) / z * zoom, over.height / 2 - dot(v, cam.up) / z * zoom];
   });
 
-  const canvas = $("slice"), s2 = fit(canvas), c2 = canvas.getContext("2d"), L = sliceLayout();
+  const canvas = $("slice"), s2 = fit(canvas), c2 = canvas.getContext("2d");
   c2.clearRect(0, 0, canvas.width, canvas.height);
-  c2.imageSmoothingQuality = "high";
-  const rows = state.row + 1;
-  c2.drawImage(image, 0, 0, image.width, rows, L.x, L.y, frame.size * L.k, rows / image.height * frame.size * L.k);
-  const middle = frame.normal.map((n) => n * frame.offset);
-  drawFrame(c2, s2, (p) => {
-    const q = add(p, middle, -1);
-    return [L.x + (dot(q, frame.right) + frame.half) * L.k, L.y + (dot(q, frame.down) + frame.half) * L.k];
-  });
+  if (slice) {
+    const L = sliceLayout(), rows = Math.max(1, Math.round(state.built * slice.canvas.height));
+    c2.imageSmoothingQuality = "high";
+    c2.drawImage(slice.canvas, 0, 0, slice.canvas.width, rows, L.x, L.y, L.w, rows / slice.canvas.height * L.h);
+    c2.save();                                       // a part of the frame may be outside the image
+    c2.beginPath(); c2.rect(L.x - 8 * s2, L.y - 8 * s2, L.w + 16 * s2, L.h + 16 * s2); c2.clip();
+    drawFrame(c2, s2, slice.frame, (p) => { const [u, v] = placeOf(p); return [L.x + u * L.w, L.y + v * L.h]; });
+    c2.restore();
+  }
   tellStory();
 }
 function refresh() { if (!dirty) { dirty = true; requestAnimationFrame(render); } }
@@ -270,10 +298,10 @@ function refresh() { if (!dirty) { dirty = true; requestAnimationFrame(render); 
 function tellStory() {
   const name = OBJECTS[state.object].name, h = state.hover, story = $("story");
   if (h) {
-    const voxel = toVoxel(h.point).map((v, i) => Math.round(v * vol.ratio[i] + (vol.ratio[i] - 1) / 2)).join(", ");
+    const voxel = toFile(h.point).map(Math.round).join(", ");
     story.innerHTML = `<i class="swatch" style="background:rgb(${h.value},${h.value},${h.value})"></i><span>הנקודה הוורודה היא אותו מקום בשתי התמונות. בקובץ היא נמצאת ב־<bdi dir="ltr">(${voxel})</bdi>, וזה הצבע שלה.</span>`;
-  } else if (state.row < frame.size) {
-    story.textContent = "שתי הנקודות יורדות יחד. הקו הלבן הוא השורה שנסרקת עכשיו, והיא נוספת לתמונה.";
+  } else if (state.built < 1) {
+    story.textContent = "הקו הצהוב הוא השורה שנבנית עכשיו. בתלת־ממד רואים מאיפה בגוף היא נלקחת.";
   } else {
     story.textContent = `המסגרת היא הסכין. הסרנו את החלק של ${name} שלפניה, וכל מה שבתוך המסגרת הופך לתמונה.`;
   }
@@ -288,22 +316,21 @@ function sync() {
   $("depth").value = state.depth; $("depthOut").textContent = Math.round(state.depth * 100) + "%";
   $("turn").value = state.turn; $("turnOut").textContent = Math.round(state.turn) + "°";
   $("tilt").value = state.tilt; $("tiltOut").textContent = Math.round(state.tilt) + "°";
-  $("row").max = frame.size; $("row").value = state.row; $("rowOut").textContent = `${state.row} / ${frame.size}`;
+  $("row").value = state.built; $("rowOut").textContent = Math.round(state.built * 100) + "%";
 }
 
 /* Changes the knife. The camera follows only when the cut would turn away from the viewer. */
 function cut(change) {
-  const whole = !frame || state.row >= frame.size, part = frame ? state.row / frame.size : 1;
   Object.assign(state, change, { hover: null });
   const away = wrap(state.camTurn - state.turn);
   if (Math.abs(state.tilt) < 70) state.camTurn = state.turn + clamp(away, -58, 58);
   state.camTilt = clamp(state.camTilt, state.tilt - 50, state.tilt + 50);
-  frame = makeFrame(); image = makeImage();
-  state.row = whole ? frame.size : Math.round(part * frame.size);
+  frame = makeFrame();
+  askForSlice();
   sync(); refresh();
 }
 
-function stop() { cancelAnimationFrame(animation); animation = 0; $("play").textContent = "פרוס מקצה לקצה"; $("scan").textContent = "הצג את הסריקה"; }
+function stop() { cancelAnimationFrame(animation); animation = 0; $("play").textContent = "פרוס מקצה לקצה"; $("scan").textContent = "הצג איך היא נבנית"; }
 
 function animate(ms, step, button) {
   stop();
@@ -338,7 +365,7 @@ async function choose(name) {
   try {
     const loaded = await loadVolume(name);
     if (state.object !== name) return;             // another object was chosen meanwhile
-    vol = loaded; frame = null;
+    vol = loaded; slice = null;
     uploadVolume();
     cut({ depth: 0.5 });
     $("loading").hidden = true;
@@ -352,17 +379,17 @@ for (const b of document.querySelectorAll("[data-object]")) b.onclick = () => ch
 for (const b of document.querySelectorAll("[data-shape]")) b.onclick = () => { if (vol) { stop(); cut({ shape: b.dataset.shape }); } };
 for (const b of document.querySelectorAll("[data-turn]")) b.onclick = () => { if (vol) goTo(+b.dataset.turn, +b.dataset.tilt); };
 for (const id of ["depth", "turn", "tilt"]) $(id).oninput = (e) => { if (vol) { stop(); cut({ [id]: +e.target.value }); } };
-$("row").oninput = (e) => { if (vol) { stop(); state.row = +e.target.value; state.hover = null; sync(); refresh(); } };
+$("row").oninput = (e) => { if (vol) { stop(); state.built = +e.target.value; state.hover = null; sync(); refresh(); } };
 $("play").onclick = () => {
   if (!vol) return;
   if ($("play").textContent === "עצור") return stop();
-  state.row = frame.size;
+  state.built = 1;
   animate(7000, (t) => cut({ depth: t < 0.96 ? 1 - t / 0.96 * 0.94 : 0.06 }), $("play"));
 };
 $("scan").onclick = () => {
   if (!vol) return;
   if ($("scan").textContent === "עצור") return stop();
-  animate(5000, (t) => { state.row = Math.round(t * frame.size); state.hover = null; sync(); refresh(); }, $("scan"));
+  animate(5000, (t) => { state.built = t; state.hover = null; sync(); refresh(); }, $("scan"));
 };
 
 let drag = null;
@@ -377,15 +404,13 @@ $("overlay").onpointermove = (e) => {
 $("overlay").onpointerup = $("overlay").onpointercancel = () => { drag = null; };
 
 $("slice").onpointermove = $("slice").onpointerdown = (e) => {
-  if (!vol || animation) return;
-  const scale = window.devicePixelRatio || 1, L = sliceLayout();
-  const x = (e.offsetX * scale - L.x) / L.k, y = (e.offsetY * scale - L.y) / L.k;
-  const half = frame.top + (frame.half - frame.top) * y / frame.size;
+  if (!slice || animation) return;
+  const scale = window.devicePixelRatio || 1, L = sliceLayout(), { width, height } = slice.canvas;
+  const u = (e.offsetX * scale - L.x) / L.w, v = (e.offsetY * scale - L.y) / L.h;
   state.hover = null;
-  if (y >= 0 && y <= state.row && Math.abs(x - frame.half) <= half) {
-    const middle = frame.normal.map((n) => n * frame.offset);
-    const point = add(add(middle, frame.right, x - frame.half), frame.down, y - frame.half);
-    state.hover = { point, value: image.pixels[4 * (Math.round(y) * image.width + Math.round(x))] };
+  if (u >= 0 && u <= 1 && v >= 0 && v <= state.built) {
+    const pixel = Math.round(v * (height - 1)) * width + Math.round(u * (width - 1));
+    state.hover = { point: pointAt(u, v), value: slice.pixels[4 * pixel] };
   }
   refresh();
 };
