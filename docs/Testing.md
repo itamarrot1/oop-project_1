@@ -1,34 +1,31 @@
-# 🧪 Testing Strategy
+# Testing
 
-This document defines the testing approach used to validate the reliability, correctness, and performance of the 3D Medical Imaging Processing Pipeline.
-
-## 1. Objectives of Testing
-Our testing strategy focuses on three main pillars:
-* **Correctness:** Ensuring the Multi-Planar Reconstruction (MPR) algorithm maps 2D planes into 3D voxel space accurately without indexing or boundary errors.
-* **Data Integrity:** Verifying that input formats (NRRD volumes and CSV spatial coordinates) are parsed cleanly into internal data structures without corruption.
-* **Performance:** Validating that the vectorized NumPy pipeline maintains high execution speed (targeting >100 FPS) on standard datasets.
-
-## 2. Test Suites & Implementation
-We utilize **pytest** to automate and execute our test suite:
-
-* **Data Ingestion & Loaders (`CSVPointLoader` & `VolumeLoader`):**
-  - Validates parsing of raw CSV coordinate points and NRRD volumetric datasets.
-  - Ensures accurate construction of `DenseMatrix3D` and `Plane` objects with correct dimensions, data types (`uint8`), and orientation.
-  - Verifies robust error handling when encountering missing or malformed input files.
-
-* **Algorithm & Projection Tests (`test_projection.py`):**
-  - Tests the core mathematical logic, vector extraction ($u, v$ axes), and 2D-to-3D coordinate transformation.
-  - Checks boundary conditions and edge cases using `np.clip` to prevent out-of-bounds indexing.
-
-* **Integration & Pipeline Tests (`Ex0.py`):**
-  - Validates the full workflow from reading raw inputs to rendering the final sliced video (`mpr_output_video.mp4`).
-
-## 3. Execution Instructions
-To run the full automated test suite with live terminal print outputs, execute:
 ```bash
-python -m pytest -s
+python -m pytest
 ```
-To run a specific test file :
-```bash
-python -m pytest -s tests/test_projection.py
-```
+
+To see the printed FPS, add `-s`. The requirements (F1, F2, ...) are in [Srs.md](Srs.md).
+
+| File | What it checks | Requirements |
+|---|---|---|
+| `test_loader.py` | An NRRD file is loaded | F1 |
+| `test_csv_loader.py` | Planes are loaded from a CSV file, and errors give the row number | F2, F3, F4 |
+| `test_3Dmatrix.py` | Reading and changing voxels in the volume | F1 |
+| `test_geometry.py` | The image has the right shape and the right values | F5, F7, F8, F9 |
+| `test_projection.py` | All the planes of the head give an image of the right size, and the FPS is printed | F13, F14 |
+| `test_server.py` | The UI gets the image of the Python code, files can be opened, and the video is the same as the video of `Ex0.py` | F17, F18, F19, N4 |
+
+## How the shape is tested
+
+`test_geometry.py` uses volumes that we build, so we know in advance what each image must show:
+
+- **A ball gives a circle**, in a square, a trapezoid, a triangle, a low frame and a high frame. The test measures the *roundness*: the spread of the bright pixels in the narrowest direction, divided by the spread in the widest one. It is 1 for a circle, and less for an ellipse.
+- **A ball near the top right corner** of the frame appears at the top right of the image.
+- **A full volume** is bright only inside the frame. For example, a triangle covers half of the image.
+- **Random values:** with one pixel for each voxel, the image must be exactly the slice of the volume.
+
+These tests were written before the fix, and 5 of the 7 failed with the submitted version. The original tests checked only the size of the image and that its values are legal, so they did not find the problem.
+
+## What is not tested automatically
+- The speed. It depends on the computer, so it is measured separately with `benchmarks/measure.py`.
+- The look of the web page. It is checked by hand in the browser.

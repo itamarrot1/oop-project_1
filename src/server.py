@@ -20,14 +20,14 @@ import numpy as np
 from src.CSVPointLoader import CSVPointLoader
 from src.DenseMatrix3D import DenseMatrix3D
 from src.Plane import Plane
-from src.Projection import project_plane_to_2d
+from src.Projection import square_around_frame, project_plane_to_2d
 from src.VolumeLoader import VolumeLoader
 from src.build_volumes import prepare
 from src.pipeline import create_video, make_frame
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
-ALGORITHM = "הגרסה שהגשתי"
+ALGORITHM = "אחרי תיקון הצורה"
 MAX_UPLOAD = 2 ** 30
 
 # The files of each object. "custom" is added when the user opens a file.
@@ -56,16 +56,6 @@ def load_volume(name):
         return volumes[name]
 
 
-def image_position(points):
-    """Where the image of project_plane_to_2d lies in the volume.
-
-    Its top left pixel is the first point, the second point is at its top right
-    and the third point is at its bottom left.
-    """
-    first, second, third = points[:3]
-    return {"origin": first, "right": second - first, "down": third - first}
-
-
 def compute_slice(name, points):
     """Runs the projection, and normalizes the image in the same way as Ex0.py."""
     volume = load_volume(name)
@@ -76,12 +66,14 @@ def compute_slice(name, points):
     milliseconds = (time.perf_counter() - start) * 1000
 
     png = cv2.imencode(".png", make_frame(image))[1]
-    position = image_position(plane.get_points_as_numpy())
+    origin, right, down = square_around_frame(plane)       # where the image lies in the volume
     return {
         "image": base64.b64encode(png).decode("ascii"),
         "milliseconds": round(milliseconds, 2),
         "algorithm": ALGORITHM,
-        **{key: vector.tolist() for key, vector in position.items()},
+        "origin": origin.tolist(),
+        "right": right.tolist(),
+        "down": down.tolist(),
     }
 
 
