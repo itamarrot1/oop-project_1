@@ -56,6 +56,9 @@ python server.py
 ```
 Then open http://localhost:8130 in the browser.
 
+The second tab runs the whole pipeline of `Ex0.py` on files that you choose: it reads an NRRD and a CSV file,
+creates the MP4 video, and shows the measured FPS.
+
 ---
 
 

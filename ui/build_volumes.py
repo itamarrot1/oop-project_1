@@ -25,6 +25,7 @@ def resample(v, axis, step):
     """Linear interpolation along one axis; a step of 2 averages pairs."""
     n = v.shape[axis]
     pos = np.arange(0, n - 1e-6 - (step - 1), step) + (step - 1) / 2
+    pos = np.clip(pos, 0, n - 1)
     lo = np.floor(pos).astype(int)
     hi = np.minimum(lo + 1, n - 1)
     w = (pos - lo).astype(np.float32).reshape([-1 if a == axis else 1 for a in range(3)])
@@ -72,24 +73,42 @@ def outside_air(v, threshold):
     return air
 
 
-for name, (path, spacing, threshold) in VOLUMES.items():
-    data, header = nrrd.read(path)
-    steps = np.linalg.norm(header["space directions"], axis=1)
-    ratio = spacing / (steps / steps.min())       # file voxels per UI voxel, on each axis
+def voxel_steps(header):
+    """The size of a voxel on each axis, relative to the smallest one."""
+    steps = header.get("spacings")
+    if "space directions" in header:
+        steps = np.linalg.norm(np.asarray(header["space directions"], dtype=float), axis=1)
+    if steps is None or len(steps) != 3 or not np.all(np.asarray(steps) > 0):     # also False for NaN
+        return np.ones(3)
+    return np.asarray(steps, dtype=float) / np.min(steps)
+
+
+def prepare(data, header, spacing=None, threshold=None):
+    """Returns the volume as the 3D view needs it: its size, the scale of each axis and gzipped base64 bytes."""
+    steps = voxel_steps(header)
+    if spacing is None:                           # at most about 200 voxels on the longest side
+        spacing = max(1.0, float((np.array(data.shape) * steps).max()) / 200)
+    ratio = spacing / steps                       # file voxels per UI voxel, on each axis
     v = data.astype(np.float32)
     for axis in range(3):
         if abs(ratio[axis] - 1) > 1e-3:
             v = resample(v, axis, float(ratio[axis]))
     low, high = np.percentile(v, (1, 99.7))
-    v = np.clip((v - low) / (high - low), 0, 1)
+    v = np.clip((v - low) / max(high - low, 1e-6), 0, 1)
+    if threshold is None:                         # Otsu's method separates the object from the air
+        sample = (v[::2, ::2, ::2] * 255).astype(np.uint8).reshape(-1, 1)
+        threshold = cv2.threshold(sample, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)[0] / 255 / 2
     air = outside_air(v, threshold)
     out = np.where(air, 0, np.maximum(v * 255, 14)).astype(np.uint8)
-    raw = gzip.compress(out.tobytes(order="F"), 9, mtime=0)
-    meta = {"size": out.shape, "ratio": [round(float(r), 4) for r in ratio]}
-    with open(f"ui/volumes/{name}.js", "w", encoding="ascii") as f:
-        f.write(f'registerVolume("{name}",{json.dumps(meta)},"{base64.b64encode(raw).decode()}");\n')
-    print(name, out.shape, f"object {1 - air.mean():.0%}, file {len(raw) * 4 / 3 / 2**20:.1f} MB")
-    if __import__("sys").argv[1:]:
-        mid = [np.take(out, out.shape[a] // 2, a) for a in range(3)]
-        mid = [cv2.resize(m, (300, 300)) for m in mid]
-        cv2.imwrite(f"{__import__('sys').argv[1]}/{name}.png", np.hstack(mid))
+    raw = gzip.compress(out.tobytes(order="F"), 6, mtime=0)
+    return {"size": list(out.shape), "ratio": [round(float(r), 4) for r in ratio],
+            "base64": base64.b64encode(raw).decode("ascii")}
+
+
+if __name__ == "__main__":
+    for name, (path, spacing, threshold) in VOLUMES.items():
+        view = prepare(*nrrd.read(path), spacing, threshold)
+        text = view.pop("base64")
+        with open(f"ui/volumes/{name}.js", "w", encoding="ascii") as f:
+            f.write(f'registerVolume("{name}",{json.dumps(view)},"{text}");\n')
+        print(name, view["size"], f"{len(text) / 2**20:.1f} MB")

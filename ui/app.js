@@ -20,11 +20,12 @@ const OBJECTS = {
   head: { name: "הראש", color: [0.93, 0.78, 0.68], iso: 0.16 },
   croissant: { name: "הקרואסון", color: [0.95, 0.68, 0.34], iso: 0.3 },
   cake: { name: "העוגה", color: [0.80, 0.58, 0.42], iso: 0.25 },
+  custom: { name: "הגוף", color: [0.80, 0.82, 0.80], iso: 0.2 },
 };
 const SHAPES = { square: { top: 1, size: 1 }, trapezoid: { top: 0.5, size: 1.2 }, triangle: { top: 0, size: 1.35 } };
 
 const volumes = {};
-const state = { object: "head", shape: "square", turn: 90, tilt: 0, depth: 0.5, built: 1, camTurn: 38, camTilt: 16, hover: null };
+const state = { mode: "free", planes: [], plane: 0, object: "head", shape: "square", turn: 90, tilt: 0, depth: 0.5, built: 1, camTurn: 38, camTilt: 16, hover: null };
 let vol = null, frame = null, slice = null, animation = 0, dirty = false;
 
 /* ---------- volumes ---------- */
@@ -84,9 +85,18 @@ function makeFrame() {
   const center = normal.map((n) => n * offset), half = size / 2;
   const at = (x, y) => add(add(center, right, x), down, y);
   return {
-    normal, right, down, offset, size, top: s.top * half, half,
+    normal, right, down, offset, size,
+    points: s.top ? 4 : 3,
     a1: at(-half * s.top, -half), a2: at(half * s.top, -half), b: at(-half, half), c: at(half, half),
   };
+}
+
+/* The frame of a plane from the CSV file: a, b, c or a1, b, a2, c, in voxels of the NRRD file. */
+function frameOf(plane) {
+  const p = plane.map(fromFile), [a1, b, a2, c] = p.length === 4 ? p : [p[0], p[1], p[0], p[2]];
+  const n = cross(add(b, a1, -1), add(c, b, -1)), length = Math.hypot(...n) || 1;
+  const normal = n.map((v) => v / length);
+  return { normal, offset: dot(normal, a1), size: state.reach, points: p.length, plane, a1, a2, b, c };
 }
 
 let asking = false, askAgain = false;
@@ -96,7 +106,8 @@ async function askForSlice() {
   if (asking) { askAgain = true; return; }
   asking = true;
   const asked = frame, name = state.object;
-  const points = (frame.top ? [frame.a1, frame.b, frame.a2, frame.c] : [frame.a1, frame.b, frame.c]).map(toFile);
+  const { a1, a2, b, c } = frame;
+  const points = frame.plane || (frame.points === 4 ? [a1, b, a2, c] : [a1, b, c]).map(toFile);
   try {
     const response = await fetch("/api/slice", { method: "POST", body: JSON.stringify({ volume: name, points }) });
     const answer = await response.json();
@@ -143,8 +154,8 @@ void main() { gl_Position = vec4(vec2(gl_VertexID % 2, gl_VertexID / 2) * 4. - 1
 const FRAGMENT = `#version 300 es
 precision highp float; precision highp sampler3D;
 uniform sampler3D volume;
-uniform vec3 size, mid, eye, camF, camR, camU, normal, right, down, tint;
-uniform vec2 screen; uniform vec4 knife; uniform float iso;   // knife: offset, half size, half top
+uniform vec3 size, mid, eye, camF, camR, camU, normal, tint, corners[4];
+uniform vec2 screen; uniform float iso, offset;
 out vec4 color;
 float at(vec3 p) { return texture(volume, (mid - p.zyx + .5) / size).r; }
 void main() {
@@ -155,16 +166,16 @@ void main() {
   vec3 ta = (lo - eye) / ray, tb = (hi - eye) / ray, tn = min(ta, tb), tf = max(ta, tb);
   float t = max(max(tn.x, tn.y), max(tn.z, 0.)), end = min(tf.x, min(tf.y, tf.z));
   if (t >= end) return;
-  float side = dot(eye, normal) - knife.x, slope = dot(ray, normal);
+  float side = dot(eye, normal) - offset, slope = dot(ray, normal);
   if (side + slope * t > 0.) {                       // the part in front of the knife is removed
     t = -side / slope;
     if (slope >= 0. || t > end) return;
     vec3 p = eye + ray * t;
     float v = at(p);
     if (v > .035) {
-      vec3 q = p - normal * knife.x;
-      float x = abs(dot(q, right)), y = dot(q, down) / knife.y;
-      bool inside = abs(y) <= 1. && x <= mix(knife.z, knife.y, y * .5 + .5);
+      bool inside = true;
+      for (int k = 0; k < 4; k++)
+        inside = inside && dot(cross(corners[(k + 1) % 4] - corners[k], p - corners[k]), normal) >= -.01;
       color.rgb = inside ? vec3(v) : v * tint * .45 + .03;
       return;
     }
@@ -197,7 +208,7 @@ function setupGL() {
   }
   gl.linkProgram(program);
   gl.useProgram(program);
-  for (const n of ["size", "mid", "eye", "camF", "camR", "camU", "normal", "right", "down", "tint", "screen", "knife", "iso"])
+  for (const n of ["size", "mid", "eye", "camF", "camR", "camU", "normal", "corners", "tint", "screen", "offset", "iso"])
     uniforms[n] = gl.getUniformLocation(program, n);
 }
 
@@ -216,17 +227,20 @@ function camera() {
   const t = state.camTurn * RAD, e = state.camTilt * RAD;
   const back = [Math.sin(t) * Math.cos(e), Math.sin(e), Math.cos(t) * Math.cos(e)];
   const right = [Math.cos(t), 0, -Math.sin(t)];
-  return { eye: back.map((v) => v * 3 * Math.max(vol.size2, frame.size)), forward: back.map((v) => -v), right, up: cross(back, right) };
+  return { eye: back.map((v) => v * 3 * Math.max(vol.size2, frame ? frame.size : 0)), forward: back.map((v) => -v), right, up: cross(back, right) };
 }
 
-function drawBody(cam) {
+/* Without a plane, the knife is far away and the whole body is shown. */
+const WHOLE = { normal: [0, 0, 1], offset: 1e5, a1: [0, 0, 0], a2: [0, 0, 0], b: [0, 0, 0], c: [0, 0, 0] };
+
+function drawBody(cam, frame) {
   const canvas = $("gl");
   gl.viewport(0, 0, canvas.width, canvas.height);
   const o = OBJECTS[state.object];
-  const set3 = { size: vol.size, mid: vol.mid, eye: cam.eye, camF: cam.forward, camR: cam.right, camU: cam.up, normal: frame.normal, right: frame.right, down: frame.down, tint: o.color };
+  const set3 = { size: vol.size, mid: vol.mid, eye: cam.eye, camF: cam.forward, camR: cam.right, camU: cam.up, normal: frame.normal, tint: o.color, corners: [frame.a1, frame.b, frame.c, frame.a2].flat() };
   for (const [name, value] of Object.entries(set3)) gl.uniform3fv(uniforms[name], value);
   gl.uniform2f(uniforms.screen, canvas.width, canvas.height);
-  gl.uniform4f(uniforms.knife, frame.offset, frame.half, frame.top, 0);
+  gl.uniform1f(uniforms.offset, frame.offset);
   gl.uniform1f(uniforms.iso, o.iso);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
@@ -269,13 +283,13 @@ function sliceLayout() {
 function render() {
   dirty = false;
   if (!vol) return;
-    const cam = camera();
-  if (gl) { fit($("gl")); drawBody(cam); }
+  const cam = camera();
+  if (gl) { fit($("gl")); drawBody(cam, frame || WHOLE); }
 
   const over = $("overlay"), s1 = fit(over), c1 = over.getContext("2d");
   c1.clearRect(0, 0, over.width, over.height);
   const zoom = Math.min(over.width, over.height) / 2 / FOV;
-  drawFrame(c1, s1, frame, (p) => {
+  if (frame) drawFrame(c1, s1, frame, (p) => {
     const v = add(p, cam.eye, -1), z = dot(v, cam.forward);
     return [over.width / 2 + dot(v, cam.right) / z * zoom, over.height / 2 - dot(v, cam.up) / z * zoom];
   });
@@ -297,11 +311,14 @@ function refresh() { if (!dirty) { dirty = true; requestAnimationFrame(render); 
 
 function tellStory() {
   const name = OBJECTS[state.object].name, h = state.hover, story = $("story");
+  if (!frame) { story.textContent = "בחר קובץ csv עם המישורים של הגוף הזה."; return; }
   if (h) {
     const voxel = toFile(h.point).map(Math.round).join(", ");
     story.innerHTML = `<i class="swatch" style="background:rgb(${h.value},${h.value},${h.value})"></i><span>הנקודה הוורודה היא אותו מקום בשתי התמונות. בקובץ היא נמצאת ב־<bdi dir="ltr">(${voxel})</bdi>, וזה הצבע שלה.</span>`;
   } else if (state.built < 1) {
     story.textContent = "הקו הצהוב הוא השורה שנבנית עכשיו. בתלת־ממד רואים מאיפה בגוף היא נלקחת.";
+  } else if (state.mode === "files") {
+    story.textContent = `כל שורה בקובץ ה־csv היא מישור אחד, וכל מישור הוא פריים בסרטון. זה מישור ${state.plane + 1} מתוך ${state.planes.length}.`;
   } else {
     story.textContent = `המסגרת היא הסכין. הסרנו את החלק של ${name} שלפניה, וכל מה שבתוך המסגרת הופך לתמונה.`;
   }
@@ -316,21 +333,42 @@ function sync() {
   $("depth").value = state.depth; $("depthOut").textContent = Math.round(state.depth * 100) + "%";
   $("turn").value = state.turn; $("turnOut").textContent = Math.round(state.turn) + "°";
   $("tilt").value = state.tilt; $("tiltOut").textContent = Math.round(state.tilt) + "°";
+  for (const b of document.querySelectorAll("[data-mode]")) b.setAttribute("aria-pressed", b.dataset.mode === state.mode);
+  $("free").hidden = state.mode !== "free"; $("files").hidden = state.mode !== "files";
+  const planes = state.planes.length;
+  $("plane").max = Math.max(planes - 1, 0); $("plane").value = state.plane; $("planeOut").textContent = planes ? `${state.plane + 1} / ${planes}` : "";
+  $("plane").disabled = $("browse").disabled = !planes;
+  $("createVideo").disabled = !planes || creating;
   $("row").value = state.built; $("rowOut").textContent = Math.round(state.built * 100) + "%";
 }
 
 /* Changes the knife. The camera follows only when the cut would turn away from the viewer. */
 function cut(change) {
   Object.assign(state, change, { hover: null });
-  const away = wrap(state.camTurn - state.turn);
-  if (Math.abs(state.tilt) < 70) state.camTurn = state.turn + clamp(away, -58, 58);
-  state.camTilt = clamp(state.camTilt, state.tilt - 50, state.tilt + 50);
+  followKnife(state.turn, state.tilt);
   frame = makeFrame();
   askForSlice();
   sync(); refresh();
 }
 
-function stop() { cancelAnimationFrame(animation); animation = 0; $("play").textContent = "פרוס מקצה לקצה"; $("scan").textContent = "הצג איך היא נבנית"; }
+/* Keeps the camera on the side of the knife from which the cut is visible. */
+function followKnife(turn, tilt) {
+  if (Math.abs(tilt) < 70) state.camTurn = turn + clamp(wrap(state.camTurn - turn), -58, 58);
+  state.camTilt = clamp(state.camTilt, tilt - 50, tilt + 50);
+}
+
+function showPlane(index) {
+  state.plane = index; state.hover = null; state.built = 1;
+  frame = state.planes.length ? frameOf(state.planes[index]) : null;
+  if (frame) {
+    const n = frame.normal;
+    followKnife(Math.atan2(n[0], n[2]) / RAD, Math.asin(clamp(n[1], -1, 1)) / RAD);
+    askForSlice();
+  } else { slice = null; $("source").textContent = ""; }
+  sync(); refresh();
+}
+
+function stop() { cancelAnimationFrame(animation); animation = 0; $("play").textContent = "פרוס מקצה לקצה"; $("browse").textContent = "עבור על המישורים"; $("scan").textContent = "הצג איך היא נבנית"; }
 
 function animate(ms, step, button) {
   stop();
@@ -367,11 +405,11 @@ async function choose(name) {
     if (state.object !== name) return;             // another object was chosen meanwhile
     vol = loaded; slice = null;
     uploadVolume();
-    cut({ depth: 0.5 });
+    if (state.mode === "files") await usePlanes(await api(`planes/${name}`)); else cut({ depth: 0.5 });
     $("loading").hidden = true;
   } catch (error) {
     console.error(error);
-    $("loading").textContent = "הקובץ לא נטען. הרץ: python ui/build_volumes.py";
+    $("loading").textContent = "הגוף לא נטען. ודא שהשרת רץ: python server.py";
   }
 }
 
@@ -390,6 +428,99 @@ $("scan").onclick = () => {
   if (!vol) return;
   if ($("scan").textContent === "עצור") return stop();
   animate(5000, (t) => { state.built = t; state.hover = null; sync(); refresh(); }, $("scan"));
+};
+
+/* ---------- from files to a video ---------- */
+
+let creating = false;
+
+async function api(path, body, fileName = "") {
+  const response = await fetch(`/api/${path}`, body === undefined ? {} : { method: "POST", body, headers: { "X-File-Name": encodeURIComponent(fileName) } });
+  const answer = await response.json();
+  if (!response.ok) throw new Error(answer.error);
+  return answer;
+}
+
+function showError(text) { $("fileError").textContent = text; $("fileError").hidden = !text; }
+
+function usePlanes({ name, planes }) {
+  state.planes = planes;
+  const reach = Math.max(vol.size2, ...planes.flat().map((p) => 1.37 * Math.hypot(...fromFile(p))));
+  state.reach = Math.min(reach, 2.2 * vol.size2);        // one camera distance for the whole video
+  $("nrrdName").textContent = state.object === "custom" ? $("custom").textContent : { head: "MRHead_1.nrrd", croissant: "croissant.nrrd", cake: "biscuit_cake.nrrd" }[state.object];
+  $("csvName").textContent = name || "לא נבחר קובץ";
+  if (!creating) { $("result").hidden = $("download").hidden = true; describeVideo(); }
+  showPlane(0);
+}
+
+function describeVideo() {
+  const n = state.planes.length;
+  $("videoText").hidden = false;
+  $("videoText").textContent = n ? `הקוד יחשב ${n} פריימים, יכתוב אותם לקובץ mp4 וימדוד כמה זמן זה לקח.` : "קודם צריך קובץ csv.";
+}
+
+async function openFile(input, action) {
+  const file = input.files[0];
+  input.value = "";                                      // the same file can be opened again
+  if (!file) return;
+  stop(); showError("");
+  try { await action(file); } catch (error) { showError(`${file.name}: ${error.message}`); }
+  $("loading").hidden = true;
+}
+
+$("openNrrd").onclick = () => $("nrrdFile").click();
+$("openCsv").onclick = () => $("csvFile").click();
+$("nrrdFile").onchange = (e) => openFile(e.target, async (file) => {
+  $("loading").textContent = "קורא את הקובץ ומכין תצוגה…"; $("loading").hidden = false;
+  volumes.custom = await api("nrrd", file);
+  $("custom").textContent = file.name; $("custom").hidden = false;
+  await choose("custom");
+});
+$("csvFile").onchange = (e) => openFile(e.target, async (file) => usePlanes(await api(`csv/${state.object}`, file, file.name)));
+
+$("plane").oninput = (e) => { stop(); showPlane(+e.target.value); };
+$("browse").onclick = () => {
+  if ($("browse").textContent === "עצור") return stop();
+  const last = state.planes.length - 1;
+  animate(last / 30 * 1000, (t) => showPlane(Math.round(t * last)), $("browse"));
+};
+
+$("createVideo").onclick = async () => {
+  stop(); showError("");
+  creating = true; sync();
+  $("result").hidden = $("download").hidden = true;
+  $("progress").hidden = false; $("progress").value = 0; $("videoText").hidden = false;
+  try {
+    let video = await api(`video/${state.object}`, "");
+    while (video.state === "running") {
+      $("progress").value = video.done / video.total;
+      $("videoText").textContent = `פריים ${video.done} מתוך ${video.total}`;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      video = await api("video");
+    }
+    if (video.state !== "done") throw new Error(video.error);
+    showResult(video);
+  } catch (error) { showError(error.message); describeVideo(); }
+  $("progress").hidden = true;
+  creating = false; sync();
+};
+
+function showResult(video) {
+  const parts = [["חישוב החתכים", video.projection], ["נרמול", video.normalization], ["כתיבת הסרטון", video.writing]];
+  $("videoText").hidden = true; $("result").hidden = $("download").hidden = false;
+  $("fps").textContent = Math.round(video.fps);
+  $("summary").textContent = `${video.frames} פריימים ב־${video.seconds.toFixed(2)} שניות. במטלה: חובה 30, רצוי 100.` + (video.blank ? ` ${video.blank} פריימים יצאו שחורים, כי המישור שלהם לא פוגע בגוף.` : "");
+  [...$("parts").children].forEach((bar, i) => { bar.style.flexGrow = parts[i][1]; });
+  $("legend").innerHTML = parts.map(([name, time]) => `<li>${name}: ${Math.round(time / video.seconds * 100)}%</li>`).join("");
+}
+
+for (const b of document.querySelectorAll("[data-mode]")) b.onclick = async () => {
+  if (!vol || b.dataset.mode === state.mode) return;
+  stop();
+  state.mode = b.dataset.mode;
+  sync();
+  if (state.mode === "free") return cut({});
+  try { usePlanes(await api(`planes/${state.object}`)); } catch (error) { showError(error.message); }
 };
 
 let drag = null;
