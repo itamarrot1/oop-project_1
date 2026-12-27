@@ -1,46 +1,157 @@
-
-
 # Software Requirements Specification (SRS)
-## 3D Medical Volume MPR Pipeline
+
+What the project must do. The results of each version are in [progress.md](progress.md).
+
+**Status:** ✅ done, 🟡 partly done, ⬜ planned. The status describes the current code, and is updated in every stage.
 
 ---
 
 ## 1. Introduction
+
 ### 1.1 Purpose
-This document specifies the software requirements for the 3D Multi-Planar Reconstruction (MPR) and projection pipeline, designed to process 3D medical volume data and generate high-performance 2D slices and video exports.
+The program cuts a 3D volume (for example, an MRI scan of a head) with planes, and creates a video in which every plane is one frame. This is called Multi-Planar Reconstruction (MPR).
 
-### 1.2 Scope
-* Efficient handling of 3D volumetric data structures wrapping NumPy arrays.
-* Fast geometric slicing and projection of arbitrary planes onto 2D grids.
-* Real-time benchmark execution targeting high frame rates (100–300+ FPS).
-* Exporting computed projection frames into standard video formats (MP4).
+The project started as assignment 1 of the course. The final project extends it: correct images for every plane, an interactive UI, and a version that runs on the GPU.
 
----
+### 1.2 Terms
 
-## 2. Overall Description
-### 2.1 Product Perspective
-The system is built as a modular Python library utilizing `NumPy` for vectorized matrix operations and `OpenCV` (`cv2`) for visualization and video rendering, integrated with `pytest` for performance validation.
+| Term | Meaning |
+|---|---|
+| Volume | A 3D array of numbers, read from an NRRD file |
+| Voxel | One value in the volume, like a pixel in 3D |
+| Plane | A frame in 3D space: a square, a rectangle, a trapezoid or an isosceles triangle. One row in the CSV file |
+| Slice | The 2D image of the part of the volume that is inside the frame |
+| Error frame | A frame with an error message, shown instead of a plane that is not valid |
 
-### 2.2 User Characteristics
-* Computer Science students and researchers requiring high-performance matrix manipulations and volumetric rendering simulations.
-
----
-
-## 3. Specific Requirements
-### 3.1 Functional Requirements
-* **Volume Loading:** Ability to load and wrap 3D dense matrix data structures.
-* **Csv loading**: Ability to load Csv files that contains multiple points and convert them to Plane.  
-* **Plane Projection:** Map 3D spatial plane coordinates to 2D projection matrices using vectorized slicing.
-* **Video Rendering:** Compile sequential projection frames into an `.mp4` video file using `cv2.VideoWriter`.
-
-### 3.2 Performance Requirements
-* **Frame Rate:** The projection engine must maintain a minimum benchmark performance of 100 FPS.
-* **Memory Efficiency:** Avoid scalar lookups (`get_voxel`) in tight loops; rely entirely on direct NumPy array slicing (`_data[x, y, z]`).
+### 1.3 Users
+- Students and researchers who want to look inside a volume.
+- People without a technical background, who use the UI.
 
 ---
 
-## 4. System Models & Architecture
-- **`DenseMatrix3D`**: Manages underlying 3D numerical data.
-- **`Plane`**: Defines spatial orientation and coordinates for slicing.
-- **`CsvLoader`**: Responsible for reading CSV files and converting each collection of points into a `Plane` object.
-- **`Projection`**: Core module executing the mathematical transformation from 3D to 2D.
+## 2. Input and output
+
+```bash
+python Ex0.py <file.nrrd> <file.csv> <file.mp4>
+```
+
+- **NRRD:** a volume with 3 dimensions.
+- **CSV:** a header row, and then one plane in each row: the number of points (3 or 4), and x, y, z of each point, in voxels.
+- **MP4:** one gray frame for each plane, 30 frames per second.
+
+The order of the points:
+
+| Shape | Points | Meaning |
+|---|---|---|
+| Triangle | a, b, c | a is the top, b and c are the base |
+| 4 points | a1, b, a2, c | a1 and a2 are the top. The sides are a1 to b, and a2 to c |
+
+---
+
+## 3. Functional requirements
+
+### 3.1 Files
+
+| ID | Requirement | Status |
+|---|---|---|
+| F1 | Load a volume from an NRRD file | ✅ |
+| F2 | Load planes of 3 or 4 points from a CSV file | ✅ |
+| F3 | Give a clear error when a file is missing | ✅ |
+| F4 | Give an error with the row number when a CSV row cannot be read | ✅ |
+
+### 3.2 The image of a plane
+
+| ID | Requirement | Status |
+|---|---|---|
+| F5 | Each pixel gets the value of the closest voxel | ✅ |
+| F6 | A pixel outside the volume is black | ✅ |
+| F7 | The image keeps the true shape: a round object looks round in a square, a trapezoid and a triangle | 🟡 squares only |
+| F8 | The top of the frame is at the top of the image | ⬜ |
+| F9 | All 4 points of a trapezoid are used, and a pixel outside the frame is black | ⬜ |
+| F10 | The size of the image fits the size of the plane | ⬜ always 256 x 256 |
+
+### 3.3 Planes that are not valid
+
+Lengths and distances are compared with a tolerance of 0.001.
+
+| ID | Requirement | Status |
+|---|---|---|
+| F11 | Reject a plane when its sides are not equal, all its points are on one line, its 4 points are not on one plane, or a coordinate is `inf` or `nan` | ⬜ |
+| F12 | Show an error frame for a plane that is not valid, and continue to the next planes | ⬜ |
+
+### 3.4 Video
+
+| ID | Requirement | Status |
+|---|---|---|
+| F13 | Create an MP4 video with one frame for each plane, in the order of the CSV file | ✅ |
+| F14 | Print the measured FPS at the end | ✅ |
+| F15 | The same voxel value has the same brightness in all the frames of a video | ⬜ each frame has its own scale |
+
+### 3.5 User interface
+
+| ID | Requirement | Status |
+|---|---|---|
+| F16 | Show the volume in 3D, cut by the plane, next to the image of the slice | ✅ |
+| F17 | The image of the slice is computed by the Python code of the project, and not by the browser | ✅ |
+| F18 | Open NRRD and CSV files of the user, create the video, and show the FPS and the time of each step | ✅ |
+| F19 | Show a message when a file has an error, and keep the previous file | ✅ |
+| F20 | Show the CPU and the GPU side by side, using only times that were really measured | ⬜ |
+
+### 3.6 GPU
+
+| ID | Requirement | Status |
+|---|---|---|
+| F21 | Compute the slices on an NVIDIA GPU | ⬜ |
+| F22 | The GPU gives the same images as the CPU | ⬜ |
+| F23 | The program still works on a computer without a suitable GPU | ⬜ |
+
+---
+
+## 4. Performance requirements
+
+The main measure is **FPS**: the number of frames divided by the total time of computing the slices, normalizing them and writing the video. Loading the files is not included.
+
+| ID | Requirement | Status |
+|---|---|---|
+| P1 | At least 30 FPS on a volume of 500 x 500 x 500. This is required by the assignment | ✅ 139 FPS at 256 x 256 |
+| P2 | At least 100 FPS on the same volume. This is the goal of the assignment | ✅ 139 FPS at 256 x 256 |
+| P3 | All versions are measured in the same way, on the same planes and image sizes: 256, 512 and 1024 | ✅ `benchmarks/measure.py` |
+| P4 | The GPU is faster than the CPU **with the same algorithm** at 1024 x 1024. The time of the GPU includes copying the image back | ⬜ |
+
+P1 and P2 are met only at 256 x 256. At 512 x 512 the submitted version reaches 33 FPS, and at 1024 x 1024 it reaches 8 FPS.
+
+---
+
+## 5. Other requirements
+
+| ID | Requirement | Status |
+|---|---|---|
+| N1 | Automated tests check the values and the shape of the image, and not only its size | 🟡 the shape tests are ready, and will be added with the fix |
+| N2 | The code that computes slices does not depend on the UI | ✅ |
+| N3 | The UI needs no installation except the Python packages in `requirements.txt` | ✅ |
+| N4 | The server of the UI can be reached only from the same computer | ✅ |
+
+---
+
+## 6. Structure
+
+| Part | Role |
+|---|---|
+| `Ex0.py` | The main program |
+| `src/VolumeLoader.py` | Reads the NRRD file |
+| `src/CSVPointLoader.py` | Reads the CSV file, and creates a `Plane` from each row |
+| `src/DenseMatrix3D.py` | Holds the volume |
+| `src/Plane.py` | Holds the points of one plane |
+| `src/Projection.py` | Computes the slice of a plane |
+| `src/pipeline.py` | Creates the video and measures the time of each step |
+| `src/server.py` | Connects the UI to the Python code |
+| `src/build_volumes.py` | Prepares the volumes for the 3D view |
+| `ui/` | The web page |
+| `benchmarks/measure.py` | Measures the speed of a version |
+
+---
+
+## 7. Out of scope
+- Medical diagnosis. The project only shows images.
+- Smoothing between voxels (interpolation). The closest voxel is enough for the assignment.
+- GPUs that are not made by NVIDIA.
