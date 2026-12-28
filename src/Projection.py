@@ -1,9 +1,7 @@
 import numpy as np
 
 from src.DenseMatrix3D import DenseMatrix3D
-from src.Plane import Plane
-
-EPS = 0.001
+from src.Plane import EPS, Plane
 
 
 def frame_corners(plane: Plane):
@@ -30,8 +28,6 @@ def square_around_frame(plane: Plane):
     right = (a2 - a1) + (c - b)
     down = base - top
     height, length = np.linalg.norm(down), np.linalg.norm(right)
-    if np.linalg.norm(np.cross(right, down)) <= EPS * length * height:   # the two directions are the same
-        raise ValueError("The points of the plane are on one line.")
 
     side = max(np.linalg.norm(a2 - a1), np.linalg.norm(c - b), height)
     right = right / length * side

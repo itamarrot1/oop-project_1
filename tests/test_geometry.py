@@ -71,8 +71,3 @@ def test_every_pixel_is_the_right_voxel():
     plane = Plane([(0, 0, 50), (0, end, 50), (end, 0, 50), (end, end, 50)])
     image = project_plane_to_2d(plane, DenseMatrix3D(data), resolution=SIZE)
     assert np.array_equal(image, data[:, :, 50].T)
-
-
-def test_points_on_one_line_are_an_error():
-    with pytest.raises(ValueError):
-        project_plane_to_2d(Plane([(0, 0, 0), (10, 10, 10), (20, 20, 20)]), full())

@@ -57,7 +57,7 @@ The order of the points:
 | F1 | Load a volume from an NRRD file | ✅ |
 | F2 | Load planes of 3 or 4 points from a CSV file | ✅ |
 | F3 | Give a clear error when a file is missing | ✅ |
-| F4 | Give an error with the row number when a CSV row cannot be read | ✅ |
+| F4 | Say the row number and the reason when a CSV row cannot be read | ✅ |
 
 ### 3.2 The image of a plane
 
@@ -76,8 +76,8 @@ Lengths and distances are compared with a tolerance of 0.001.
 
 | ID | Requirement | Status |
 |---|---|---|
-| F11 | Reject a plane when its sides are not equal, all its points are on one line, its 4 points are not on one plane, or a coordinate is `inf` or `nan` | 🟡 only points on one line |
-| F12 | Show an error frame for a plane that is not valid, and continue to the next planes | ⬜ |
+| F11 | Reject a plane when its sides are not equal, its points are on one line, its 4 points are not on one plane, its top is longer than its base or not parallel to it, or a coordinate is `inf` or `nan` | ✅ |
+| F12 | Show an error frame with the row number and the reason for a plane that is not valid, or a row that cannot be read, and continue to the next planes | ✅ |
 
 ### 3.4 Video
 

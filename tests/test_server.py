@@ -81,18 +81,18 @@ def small_nrrd(tmp_path, shape=(20, 30, 40)):
     return path.read_bytes()
 
 
-CSV = b"points,x1,y1,z1,x2,y2,z2,x3,y3,z3\n3,0,0,20,0,29,20,19,0,20\n3,0,0,99,0,29,99,19,0,99\n"
+CSV = b"points,x1,y1,z1,x2,y2,z2,x3,y3,z3\n3,10,0,20,0,29,20,20,29,20\n3,10,0,99,0,29,99,20,29,99\n3,10,0,20,0,29,20,20,29,abc\n"
 
 
 def test_files_of_the_user_become_a_video(address, tmp_path):
     view = send(address, "/api/nrrd", small_nrrd(tmp_path))
     assert view["size"] == [20, 30, 40]
     assert json.loads(get(address, "/api/planes/custom"))["planes"] == []
-    assert len(send(address, "/api/csv/custom", CSV)["planes"]) == 2
+    assert len(send(address, "/api/csv/custom", CSV)["planes"]) == 3
 
     send(address, "/api/video/custom")
     result = wait_for_video(address)
-    assert (result["state"], result["frames"], result["blank"]) == ("done", 2, 1)
+    assert (result["state"], result["frames"], result["blank"], result["errors"]) == ("done", 3, 1, 1)
     assert result["fps"] == pytest.approx(result["frames"] / result["seconds"])
 
 

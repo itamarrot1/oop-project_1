@@ -19,15 +19,15 @@ import numpy as np
 
 from src.CSVPointLoader import CSVPointLoader
 from src.DenseMatrix3D import DenseMatrix3D
-from src.Plane import Plane
+from src.Plane import InvalidPlane, Plane
 from src.Projection import square_around_frame, project_plane_to_2d
 from src.VolumeLoader import VolumeLoader
 from src.build_volumes import prepare
-from src.pipeline import create_video, make_frame
+from src.pipeline import create_video, make_error_frame, make_frame
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
-ALGORITHM = "צורה ובהירות מתוקנות"
+ALGORITHM = "צורה, בהירות ושגיאות מתוקנות"
 MAX_UPLOAD = 2 ** 30
 
 # The files of each object. "custom" is added when the user opens a file.
@@ -56,6 +56,11 @@ def load_volume(name):
         return volumes[name]
 
 
+def to_text(frame):
+    """A frame as a PNG image that the browser can show."""
+    return base64.b64encode(cv2.imencode(".png", frame)[1]).decode("ascii")
+
+
 def compute_slice(name, points):
     """Runs the projection, and makes the frame in the same way as Ex0.py."""
     volume = load_volume(name)
@@ -65,10 +70,9 @@ def compute_slice(name, points):
     image = project_plane_to_2d(plane, volume)
     milliseconds = (time.perf_counter() - start) * 1000
 
-    png = cv2.imencode(".png", make_frame(image, volume.brightness_range))[1]
     origin, right, down = square_around_frame(plane)       # where the image lies in the volume
     return {
-        "image": base64.b64encode(png).decode("ascii"),
+        "image": to_text(make_frame(image, volume.brightness_range)),
         "milliseconds": round(milliseconds, 2),
         "algorithm": ALGORITHM,
         "origin": origin.tolist(),
@@ -79,11 +83,8 @@ def compute_slice(name, points):
 
 def read_slice_request(body):
     request = json.loads(body)
-    points = np.asarray(request["points"], dtype=np.float32)
-    if points.shape not in ((3, 3), (4, 3)) or not np.isfinite(points).all():
-        raise ValueError("A plane is 3 or 4 points of 3 numbers")
     check_name(request["volume"])
-    return request["volume"], points
+    return request["volume"], request["points"]
 
 
 def open_nrrd(path):
@@ -108,14 +109,24 @@ def read_planes(name):
     if FILES[name]["csv"] is None:
         return {"name": "", "planes": []}
     planes = CSVPointLoader(str(FILES[name]["csv"])).load_planes()
-    return {"name": FILES[name]["csv_name"], "planes": [plane.get_points_as_numpy().tolist() for plane in planes]}
+    return {"name": FILES[name]["csv_name"], "planes": [describe_plane(plane) for plane in planes]}
+
+
+def describe_plane(plane):
+    """The points of a plane, or its error frame if it is not valid."""
+    if isinstance(plane, InvalidPlane):
+        return {"line": plane.line, "error": plane.error, "image": to_text(make_error_frame(plane))}
+    return {"points": plane.get_points_as_numpy().tolist()}
 
 
 def open_csv(name, path, file_name):
-    """Uses a CSV file of the user for one object; a file with an error changes nothing."""
+    """Uses a CSV file of the user for one object; a file without any valid plane changes nothing."""
     check_name(name)
-    if not CSVPointLoader(str(path)).load_planes():
+    planes = CSVPointLoader(str(path)).load_planes()
+    if not planes:
         raise ValueError("There are no planes in the file")
+    if all(isinstance(plane, InvalidPlane) for plane in planes):
+        raise ValueError(f"There are no valid planes in the file. Line {planes[0].line}: {planes[0].error}")
     FILES[name].update(csv=path, csv_name=file_name)
     return read_planes(name)
 

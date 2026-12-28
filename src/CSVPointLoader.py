@@ -1,88 +1,64 @@
 import csv
 import os
-from typing import List, Tuple, Dict, Any
-from src.Plane import Plane 
+from typing import Any, Dict, Iterator, List, Tuple, Union
+
+from src.Plane import InvalidPlane, Plane
+
 
 class CSVPointLoader:
     """
-    Handles loading and parsing of 3D spatial points from CSV files.
-    Supports multi-point rows (ID in column 0, followed by X, Y, Z triplets).
+    Reads planes from a CSV file. After the header, each row is one plane:
+    the number of its points, and x, y, z of each point. Rows that start with # are ignored.
     """
 
     def __init__(self, file_path: str):
         self.file_path = file_path
 
-    def load_points(self) -> List[Dict[str, Any]]:
-        """
-        Reads a CSV file where each row has an ID (number of points) followed by coordinate triplets.
-        Raises ValueError with line numbers if formatting or data types are invalid.
-        """
+    def _rows(self) -> Iterator[Tuple[int, List[str]]]:
+        """The line number and the values of each row, without the header, comments and empty rows."""
         if not os.path.exists(self.file_path):
             raise FileNotFoundError(f"CSV file not found at: {self.file_path}")
 
-        rows_data: List[Dict[str, Any]] = []
-
         with open(self.file_path, mode='r', encoding='utf-8') as file:
-            reader = csv.reader(file)
+            for line_number, row in enumerate(csv.reader(file), 1):
+                values = [item.strip() for item in row if item.strip()]
+                if line_number > 1 and values and not values[0].startswith('#'):
+                    yield line_number, values
 
-            for row_index, row in enumerate(reader):
-                # csv.reader is 0-indexed, let's track human-readable line numbers (1-indexed)
-                line_number = row_index + 1
-                
-                cleaned_row = [item.strip() for item in row if item.strip()]
-                if not cleaned_row:
-                    continue
-                if cleaned_row[0].startswith('#'):
-                    continue
+    @staticmethod
+    def _read_points(values: List[str]) -> List[Tuple[float, float, float]]:
+        """Converts the values of one row to points."""
+        try:
+            count = int(values[0])
+        except ValueError:
+            raise ValueError(f"The number of points '{values[0]}' is not an integer.") from None
+        if len(values) - 1 != count * 3:
+            raise ValueError(f"Expected {count} points ({count * 3} values), but received {len(values) - 1} values.")
+        numbers = []
+        for value in values[1:]:
+            try:
+                numbers.append(float(value))
+            except ValueError:
+                raise ValueError(f"'{value}' is not a number.") from None
+        return list(zip(numbers[0::3], numbers[1::3], numbers[2::3]))
 
-                # Skip the header row (assuming line 1 is header)
-                if row_index == 0:
-                    # Optional: you can check if header, or just skip row_index == 0
-                    continue
-
-                try:
-                    expected_count = int(cleaned_row[0])
-                except ValueError:
-                    raise ValueError(f"Line {line_number}: Invalid expected point count '{cleaned_row[0]}' is not an integer.")
-
-                coordinate_values = cleaned_row[1:]
-                row_points: List[Tuple[float, float, float]] = []
-
-                # Validate that coordinate values match triplets
-                if len(coordinate_values) != expected_count * 3:
-                    raise ValueError(
-                        f"Line {line_number}: Expected {expected_count} points ({expected_count * 3} values), "
-                        f"but received only {len(coordinate_values)} coordinate values (or invalid format)."
-                    )
-
-                for i in range(0, len(coordinate_values), 3):
-                    try:
-                        x = float(coordinate_values[i])
-                        y = float(coordinate_values[i+1])
-                        z = float(coordinate_values[i+2])
-                        row_points.append((x, y, z))
-                    except (ValueError, IndexError) as e:
-                        raise ValueError(f"Line {line_number}: Failed to parse coordinate triplet at index {i}. Details: {e}")
-
-                rows_data.append({
-                    "point_count": expected_count,
-                    "points": row_points
-                })
-
+    def load_points(self) -> List[Dict[str, Any]]:
+        """The points of all the rows. Raises a ValueError with the line number if a row cannot be read."""
+        rows_data = []
+        for line_number, values in self._rows():
+            try:
+                points = self._read_points(values)
+            except ValueError as error:
+                raise ValueError(f"Line {line_number}: {error}") from None
+            rows_data.append({"point_count": len(points), "points": points})
         return rows_data
 
-    def load_planes(self) -> List[Plane]:
-        """
-        Loads the CSV data and converts each row into a distinct Plane object,
-        ensuring geometric separation and validation (minimum 3 points per plane).
-        """
-        raw_rows = self.load_points()
-        planes_list = []
-        
-        for row in raw_rows:
-            points = row.get("points", [])
-            if points:
-                plane_obj = Plane(points)
-                planes_list.append(plane_obj)
-                
-        return planes_list
+    def load_planes(self) -> List[Union[Plane, InvalidPlane]]:
+        """One item for each row, in the order of the file. A bad row does not stop the others."""
+        planes = []
+        for line_number, values in self._rows():
+            try:
+                planes.append(Plane(self._read_points(values)))
+            except ValueError as error:
+                planes.append(InvalidPlane(line_number, str(error)))
+        return planes

@@ -78,7 +78,10 @@ const fromFile = (v) => [2, 1, 0].map((i) => vol.mid[i] - (v[i] - (vol.ratio[i] 
 function makeFrame() {
   const t = state.turn * RAD, e = state.tilt * RAD, s = SHAPES[state.shape];
   const normal = [Math.sin(t) * Math.cos(e), Math.sin(e), Math.cos(t) * Math.cos(e)];
-  const right = [Math.cos(t), 0, -Math.sin(t)], down = cross(right, normal);
+  const right = [Math.cos(t), 0, -Math.sin(t)], across90 = cross(right, normal);
+  // the sides must have the same length in voxels, and the voxels of the file may not be cubes
+  const inVoxels = (p) => p.map((n, axis) => n * vol.ratio[2 - axis]);
+  const r = inVoxels(right), down = add(across90, right, -dot(inVoxels(across90), r) / dot(r, r));
   const reach = (dir) => dir.reduce((sum, n, i) => sum + Math.abs(n) * vol.extent[i], 0);   // half size of the object
   const across = Math.min(Math.max(reach(right), reach(down)) * 2, vol.size2);
   const offset = (state.depth * 2 - 1) * reach(normal), size = Math.round(across * 1.08 * s.size);
@@ -92,7 +95,7 @@ function makeFrame() {
 }
 
 /* The frame of a plane from the CSV file: a, b, c or a1, b, a2, c, in voxels of the NRRD file. */
-function frameOf(plane) {
+function frameOf({ points: plane }) {
   const p = plane.map(fromFile), [a1, b, a2, c] = p.length === 4 ? p : [p[0], p[1], p[0], p[2]];
   const n = cross(add(b, a1, -1), add(c, b, -1)), length = Math.hypot(...n) || 1;
   const normal = n.map((v) => v / length);
@@ -115,7 +118,7 @@ async function askForSlice() {
     const image = new Image();
     image.src = "data:image/png;base64," + answer.image;
     await image.decode();
-    if (name === state.object) showSlice(asked, answer, image);
+    if (name === state.object && frame) showSlice(asked, answer, image);
   } catch (error) {
     console.error(error);
     slice = null;
@@ -137,6 +140,18 @@ function showSlice(asked, answer, image) {
   slice = { frame: asked, canvas, pixels: ctx.getImageData(0, 0, image.width, image.height).data, origin, right: arrow(answer.right), down: arrow(answer.down) };
   $("problem").hidden = true;
   $("source").innerHTML = `${answer.algorithm}, <bdi dir="ltr">${answer.milliseconds.toFixed(1)} ms</bdi>`;
+}
+
+/* A plane that is not valid has no frame. The image is its error frame, as in the video. */
+async function showErrorFrame(plane) {
+  frame = slice = null;
+  $("source").textContent = ""; $("problem").hidden = true;
+  const image = new Image();
+  image.src = "data:image/png;base64," + plane.image;
+  await image.decode();
+  if (state.planes[state.plane] !== plane || state.mode !== "files") return;    // another plane was chosen meanwhile
+  slice = { frame: null, canvas: image };
+  refresh();
 }
 
 /* A place in the image (0 to 1 to the right and down) to a point in the body, and back. */
@@ -305,7 +320,7 @@ function render() {
     c2.drawImage(slice.canvas, 0, 0, slice.canvas.width, rows, L.x, L.y, L.w, rows / slice.canvas.height * L.h);
     c2.save();                                       // a part of the frame may be outside the image
     c2.beginPath(); c2.rect(L.x - 8 * s2, L.y - 8 * s2, L.w + 16 * s2, L.h + 16 * s2); c2.clip();
-    drawFrame(c2, s2, slice.frame, (p) => { const [u, v] = placeOf(p); return [L.x + u * L.w, L.y + v * L.h]; });
+    if (slice.frame) drawFrame(c2, s2, slice.frame, (p) => { const [u, v] = placeOf(p); return [L.x + u * L.w, L.y + v * L.h]; });
     c2.restore();
   }
   tellStory();
@@ -314,7 +329,11 @@ function refresh() { if (!dirty) { dirty = true; requestAnimationFrame(render); 
 
 function tellStory() {
   const name = OBJECTS[state.object].name, h = state.hover, story = $("story");
-  if (!frame) { story.textContent = "בחר קובץ csv עם המישורים של הגוף הזה."; return; }
+  if (!frame) {
+    const bad = state.planes[state.plane];
+    story.textContent = bad ? `שורה ${bad.line} בקובץ ה־csv היא לא מישור תקין, ולכן פריים ${state.plane + 1} בסרטון הוא פריים שגיאה. שאר המישורים ממשיכים כרגיל.` : "בחר קובץ csv עם המישורים של הגוף הזה.";
+    return;
+  }
   if (h) {
     const voxel = toFile(h.point).map(Math.round).join(", ");
     story.innerHTML = `<i class="swatch" style="background:rgb(${h.value},${h.value},${h.value})"></i><span>הנקודה הוורודה היא אותו מקום בשתי התמונות. בקובץ היא נמצאת ב־<bdi dir="ltr">(${voxel})</bdi>, וזה הצבע שלה.</span>`;
@@ -362,8 +381,10 @@ function followKnife(turn, tilt) {
 
 function showPlane(index) {
   state.plane = index; state.hover = null; state.built = 1;
-  frame = state.planes.length ? frameOf(state.planes[index]) : null;
-  if (frame) {
+  const plane = state.planes[index];
+  frame = plane && plane.points ? frameOf(plane) : null;
+  if (plane && plane.error) showErrorFrame(plane);
+  else if (frame) {
     const n = frame.normal;
     followKnife(Math.atan2(n[0], n[2]) / RAD, Math.asin(clamp(n[1], -1, 1)) / RAD);
     askForSlice();
@@ -448,7 +469,7 @@ function showError(text) { $("fileError").textContent = text; $("fileError").hid
 
 function usePlanes({ name, planes }) {
   state.planes = planes;
-  const reach = Math.max(vol.size2, ...planes.flat().map((p) => 1.37 * Math.hypot(...fromFile(p))));
+  const reach = Math.max(vol.size2, ...planes.flatMap((plane) => plane.points || []).map((p) => 1.37 * Math.hypot(...fromFile(p))));
   state.reach = Math.min(reach, 2.2 * vol.size2);        // one camera distance for the whole video
   $("nrrdName").textContent = state.object === "custom" ? $("custom").textContent : { head: "MRHead_1.nrrd", croissant: "croissant.nrrd", cake: "biscuit_cake.nrrd" }[state.object];
   $("csvName").textContent = name || "לא נבחר קובץ";
@@ -512,7 +533,7 @@ function showResult(video) {
   const parts = [["חישוב החתכים", video.projection], ["נרמול", video.normalization], ["כתיבת הסרטון", video.writing]];
   $("videoText").hidden = true; $("result").hidden = $("download").hidden = false;
   $("fps").textContent = Math.round(video.fps);
-  $("summary").textContent = `${video.frames} פריימים ב־${video.seconds.toFixed(2)} שניות. במטלה: חובה 30, רצוי 100.` + (video.blank ? ` ${video.blank} פריימים יצאו שחורים, כי המישור שלהם לא פוגע בגוף.` : "");
+  $("summary").textContent = `${video.frames} פריימים ב־${video.seconds.toFixed(2)} שניות. במטלה: חובה 30, רצוי 100.` + (video.blank ? ` ${video.blank} פריימים יצאו שחורים, כי המישור שלהם לא פוגע בגוף.` : "") + (video.errors ? ` פריימי שגיאה, של מישורים לא תקינים: ${video.errors}.` : "");
   [...$("parts").children].forEach((bar, i) => { bar.style.flexGrow = parts[i][1]; });
   $("legend").innerHTML = parts.map(([name, time]) => `<li>${name}: ${Math.round(time / video.seconds * 100)}%</li>`).join("");
 }
@@ -538,7 +559,7 @@ $("overlay").onpointermove = (e) => {
 $("overlay").onpointerup = $("overlay").onpointercancel = () => { drag = null; };
 
 $("slice").onpointermove = $("slice").onpointerdown = (e) => {
-  if (!slice || animation) return;
+  if (!slice || !slice.frame || animation) return;
   const scale = window.devicePixelRatio || 1, L = sliceLayout(), { width, height } = slice.canvas;
   const u = (e.offsetX * scale - L.x) / L.w, v = (e.offsetY * scale - L.y) / L.h;
   state.hover = null;

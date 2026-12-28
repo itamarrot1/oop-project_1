@@ -1,13 +1,10 @@
 import sys
 import os
-import time
-import cv2
-import numpy as np
 from src.VolumeLoader import VolumeLoader
 from src.CSVPointLoader import CSVPointLoader
 from src.DenseMatrix3D import DenseMatrix3D
-from src.Projection import project_plane_to_2d
-from src.pipeline import make_frame
+from src.Plane import InvalidPlane
+from src.pipeline import create_video
 
 def main():
     # 1. Validate command line arguments (file.nrrd, file.csv, file.mp4)
@@ -50,43 +47,22 @@ def main():
         total_planes = len(planes_list)
         print(f"Loaded {total_planes} plane objects successfully.")
 
-        # 5. Configure video writer (OpenCV VideoWriter) matching the test settings
-        resolution = 256
-        fps_target = 30
-        fourcc = cv2.VideoWriter_fourcc(*'mp4v')
-        video_writer = cv2.VideoWriter(output_mp4_path, fourcc, fps_target, (resolution, resolution), isColor=False)
+        for plane in planes_list:
+            if isinstance(plane, InvalidPlane):
+                print(f"Line {plane.line} is not a valid plane, and gets an error frame: {plane.error}")
 
-        # Use one brightness scale for all the frames, so that the video does not flicker
-        brightness_range = volume_matrix.brightness_range
+        # 5. Create the video: one frame for each plane, in the order of the file
+        print(f"Creating the video of {total_planes} planes...")
+        result = create_video(volume_matrix, planes_list, output_mp4_path)
 
-        # 6. Iterate through each plane, perform projection, measure time, and save to video
-        print(f"\n🚀 Starting video generation and performance measurement for {total_planes} planes...")
-        
-        start_time = time.perf_counter()
-        
-        for idx, plane in enumerate(planes_list):
-            projected_image = project_plane_to_2d(plane, volume_matrix, resolution=resolution)
-            if np.all(projected_image == 0):
-                print(f"Frame {idx}: Detected out-of-bounds plane (rendered as blank/black).")
-            frame = make_frame(projected_image, brightness_range)
-            
-            # Write the frame to the video
-            video_writer.write(frame)
-
-        end_time = time.perf_counter()
-        
-        # # Release the video writer resource
-        video_writer.release()
-
-        # 7. Calculate and print performance benchmark results
-        elapsed_time = end_time - start_time
-        actual_fps = total_planes / elapsed_time if elapsed_time > 0 else 0
-
+        # 6. Print the results
         print(f"\n" + "=" * 40)
         print(f"          📊 PERFORMANCE RESULTS          ")
         print(f"=" * 40)
-        print(f"⏱️ Total runtime: {elapsed_time:.4f} seconds")
-        print(f"🎯 Actual frame rate: {actual_fps:.2f} FPS")
+        print(f"⏱️ Total runtime: {result['seconds']:.4f} seconds")
+        print(f"🎯 Actual frame rate: {result['fps']:.2f} FPS")
+        print(f"Black frames, of planes outside the volume: {result['blank']}")
+        print(f"Error frames, of planes that are not valid: {result['errors']}")
         print(f"🎥 Video successfully saved as '{output_mp4_path}'")
         print(f"=" * 40)
 
