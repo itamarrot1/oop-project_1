@@ -1,0 +1,205 @@
+{
+  "version": "v2",
+  "processor": "Intel64 Family 6 Model 142 Stepping 9, GenuineIntel",
+  "system": "Windows-10-10.0.19045-SP0",
+  "python": "3.12.3",
+  "numpy": "2.1.1",
+  "opencv": "5.0.0",
+  "objects": {
+    "head": {
+      "volume": [
+        256,
+        256,
+        130
+      ],
+      "full": {
+        "resolution": 256,
+        "frames": 280,
+        "blank": 0,
+        "runs": 5,
+        "fps": 125.3,
+        "fps_min": 112.0,
+        "fps_max": 129.6,
+        "ms_per_frame": {
+          "projection": 7.23,
+          "normalization": 0.16,
+          "writing": 0.59
+        }
+      },
+      "scaling": [
+        {
+          "resolution": 256,
+          "frames": 30,
+          "blank": 0,
+          "runs": 3,
+          "fps": 133.4,
+          "fps_min": 129.4,
+          "fps_max": 134.7,
+          "ms_per_frame": {
+            "projection": 6.66,
+            "normalization": 0.15,
+            "writing": 0.68
+          }
+        },
+        {
+          "resolution": 512,
+          "frames": 30,
+          "blank": 0,
+          "runs": 3,
+          "fps": 33.0,
+          "fps_min": 32.7,
+          "fps_max": 33.3,
+          "ms_per_frame": {
+            "projection": 27.36,
+            "normalization": 0.54,
+            "writing": 2.35
+          }
+        },
+        {
+          "resolution": 1024,
+          "frames": 30,
+          "blank": 0,
+          "runs": 3,
+          "fps": 8.3,
+          "fps_min": 8.2,
+          "fps_max": 8.5,
+          "ms_per_frame": {
+            "projection": 107.92,
+            "normalization": 2.9,
+            "writing": 9.42
+          }
+        }
+      ]
+    },
+    "croissant": {
+      "volume": [
+        500,
+        500,
+        500
+      ],
+      "full": {
+        "resolution": 256,
+        "frames": 100,
+        "blank": 0,
+        "runs": 5,
+        "fps": 136.7,
+        "fps_min": 134.6,
+        "fps_max": 143.5,
+        "ms_per_frame": {
+          "projection": 6.67,
+          "normalization": 0.12,
+          "writing": 0.53
+        }
+      },
+      "scaling": [
+        {
+          "resolution": 256,
+          "frames": 30,
+          "blank": 0,
+          "runs": 3,
+          "fps": 158.6,
+          "fps_min": 150.6,
+          "fps_max": 163.2,
+          "ms_per_frame": {
+            "projection": 5.68,
+            "normalization": 0.1,
+            "writing": 0.52
+          }
+        },
+        {
+          "resolution": 512,
+          "frames": 30,
+          "blank": 0,
+          "runs": 3,
+          "fps": 35.8,
+          "fps_min": 30.8,
+          "fps_max": 37.5,
+          "ms_per_frame": {
+            "projection": 25.69,
+            "normalization": 0.34,
+            "writing": 1.88
+          }
+        },
+        {
+          "resolution": 1024,
+          "frames": 30,
+          "blank": 0,
+          "runs": 3,
+          "fps": 9.9,
+          "fps_min": 9.5,
+          "fps_max": 10.2,
+          "ms_per_frame": {
+            "projection": 91.51,
+            "normalization": 1.84,
+            "writing": 7.47
+          }
+        }
+      ]
+    },
+    "cake": {
+      "volume": [
+        256,
+        256,
+        130
+      ],
+      "full": {
+        "resolution": 256,
+        "frames": 120,
+        "blank": 0,
+        "runs": 5,
+        "fps": 136.0,
+        "fps_min": 127.1,
+        "fps_max": 139.8,
+        "ms_per_frame": {
+          "projection": 6.64,
+          "normalization": 0.17,
+          "writing": 0.54
+        }
+      },
+      "scaling": [
+        {
+          "resolution": 256,
+          "frames": 30,
+          "blank": 0,
+          "runs": 3,
+          "fps": 139.8,
+          "fps_min": 135.1,
+          "fps_max": 141.0,
+          "ms_per_frame": {
+            "projection": 6.45,
+            "normalization": 0.15,
+            "writing": 0.56
+          }
+        },
+        {
+          "resolution": 512,
+          "frames": 30,
+          "blank": 0,
+          "runs": 3,
+          "fps": 32.5,
+          "fps_min": 31.6,
+          "fps_max": 32.9,
+          "ms_per_frame": {
+            "projection": 28.3,
+            "normalization": 0.48,
+            "writing": 1.97
+          }
+        },
+        {
+          "resolution": 1024,
+          "frames": 30,
+          "blank": 0,
+          "runs": 3,
+          "fps": 9.1,
+          "fps_min": 9.1,
+          "fps_max": 9.2,
+          "ms_per_frame": {
+            "projection": 99.08,
+            "normalization": 2.63,
+            "writing": 7.63
+          }
+        }
+      ]
+    }
+  }
+}
