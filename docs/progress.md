@@ -8,6 +8,7 @@ Every version has a section with the same four parts: **speed**, **correctness**
 | Version | Date | Processor used | Head | Croissant | Cake | Croissant at 1024 x 1024 | Correct shape | Error frames |
 |---|---|---|---|---|---|---|---|---|
 | [v1](#v1-the-submitted-version) | 3 Nov 2026 | CPU | 139 FPS | 139 FPS | 136 FPS | 8 FPS | squares only | no |
+| [v2](#v2-the-true-shape) | 27 Dec 2026 | CPU | 125 FPS | 137 FPS | 136 FPS | 10 FPS | **yes** | no |
 
 The first three speeds are for the whole CSV file at 256 x 256.
 
@@ -33,6 +34,86 @@ The script is the same for all versions, so the numbers can be compared:
 | Head (`MRHead_1.nrrd`) | 256 x 256 x 130 | 16 bit | 280: 220 squares, 60 triangles |
 | Croissant (`croissant.nrrd`) | 500 x 500 x 500 | 8 bit | 100 triangles |
 | Cake (`biscuit_cake.nrrd`) | 256 x 256 x 130 | 16 bit | 120 squares |
+
+---
+
+## v2: the true shape
+
+The slice is computed with a new algorithm: two points go down the two sides of the frame together, and the row between them becomes a row of the image. It is explained in [Algorithm.md](Algorithm.md).
+
+v2 is still on the CPU. **It is the version that the GPU will be compared to**, because both will use the same algorithm.
+
+![The same planes in v1 above, and in v2 below](v2/images/before_after.png)
+
+The croissant in v1 on the left, and in v2 on the right:
+
+![The video of the croissant before and after](v2/images/croissant.gif)
+
+Videos: [head](v2/videos/head.mp4), [croissant](v2/videos/croissant.mp4), [cake](v2/videos/cake.mp4).
+
+### Speed
+
+The whole CSV file, at 256 x 256:
+
+| Object | Frames | FPS | Range |
+|---|---|---|---|
+| Head | 280 | **125** | 112 to 130 |
+| Croissant | 100 | **137** | 135 to 144 |
+| Cake | 120 | **136** | 127 to 140 |
+
+| Object | 256 x 256 | 512 x 512 | 1024 x 1024 |
+|---|---|---|---|
+| Head | 133 FPS | 33 FPS | 8 FPS |
+| Croissant | 159 FPS | 36 FPS | 10 FPS |
+| Cake | 140 FPS | 33 FPS | 9 FPS |
+
+v1 and v2 were measured on different days, and other programs were running, so small differences between their tables are not reliable. To compare them directly, both versions computed the same planes in turns, 4 times each:
+
+| Object | v1, one slice | v2, one slice | Change |
+|---|---|---|---|
+| Head | 5.95 ms | 6.41 ms | 8% slower |
+| Croissant | 6.08 ms | 5.12 ms | 16% faster |
+| Cake | 5.66 ms | 6.00 ms | 6% slower |
+
+Finding the pixels that are inside the frame takes some time. In triangles it is worth it, because about half of the pixels are skipped. In squares nothing is skipped. **The goal of v2 was the correct shape, and the speed stayed about the same.**
+
+Where the time of one frame goes, for the head:
+
+| Step | 256 x 256 | 1024 x 1024 |
+|---|---|---|
+| Computing the slice | 7.2 ms (91%) | 107.9 ms (90%) |
+| Normalizing to 0 to 255 | 0.2 ms (2%) | 2.9 ms (2%) |
+| Writing to the video | 0.6 ms (7%) | 9.4 ms (8%) |
+
+At 1024 x 1024, everything except the slice takes about 12 ms. So even if the GPU computed the slice in no time, the whole program could reach about 81 FPS, 10 times faster than v2.
+
+### Correctness
+
+| # | Problem in v1 | In v2 |
+|---|---|---|
+| 1 | Triangles and trapezoids are distorted | ✅ fixed |
+| 2 | The head lies on its side | ✅ fixed |
+| 3 | In a triangle, half of the image is outside the frame | ✅ fixed: these pixels are black |
+| 4 | A trapezoid is cut | ✅ fixed: all 4 points are used |
+| 5 | The image is always 256 x 256 | Not yet. The frame is now in the center, without stretching |
+| 6 | The brightness jumps between frames | Not yet |
+
+The slice of a ball is now a circle in all the shapes. All 11 tests in `tests/test_geometry.py` pass, and one of them compares every pixel to the exact value in the volume.
+
+### Invalid input
+
+| Input | What v2 does | Expected |
+|---|---|---|
+| All the points are on one line | Error, but no complete video | Error frame |
+| `inf` or `nan` | Black frame | Error frame |
+| The sides are not equal, or 4 points that are not on one plane | Draws an image, as in v1 | Error frame |
+| A word instead of a number, or missing numbers | Error with the line number, but no video at all, as in v1 | Error frame |
+
+### Next steps
+
+1. Choose the size of the image by the plane, and use one brightness scale for the whole video.
+2. Draw error frames for invalid planes, and continue.
+3. Compute the slices on the GPU, and compare it to v2.
 
 ---
 

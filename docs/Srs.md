@@ -113,12 +113,12 @@ The main measure is **FPS**: the number of frames divided by the total time of c
 
 | ID | Requirement | Status |
 |---|---|---|
-| P1 | At least 30 FPS on a volume of 500 x 500 x 500. This is required by the assignment | ✅ 139 FPS at 256 x 256 |
-| P2 | At least 100 FPS on the same volume. This is the goal of the assignment | ✅ 139 FPS at 256 x 256 |
+| P1 | At least 30 FPS on a volume of 500 x 500 x 500. This is required by the assignment | ✅ 137 FPS at 256 x 256 |
+| P2 | At least 100 FPS on the same volume. This is the goal of the assignment | ✅ 137 FPS at 256 x 256 |
 | P3 | All versions are measured in the same way, on the same planes and image sizes: 256, 512 and 1024 | ✅ `benchmarks/measure.py` |
 | P4 | The GPU is faster than the CPU **with the same algorithm** at 1024 x 1024. The time of the GPU includes copying the image back | ⬜ |
 
-P1 and P2 are met only at 256 x 256. At 512 x 512 the submitted version reaches 33 FPS, and at 1024 x 1024 it reaches 8 FPS.
+P2 is met only at 256 x 256. On this volume, the CPU version (v2) reaches 36 FPS at 512 x 512, and 10 FPS at 1024 x 1024.
 
 ---
 
