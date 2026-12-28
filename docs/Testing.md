@@ -12,6 +12,7 @@ To see the printed FPS, add `-s`. The requirements (F1, F2, ...) are in [Srs.md]
 | `test_csv_loader.py` | Planes are loaded from a CSV file, and errors give the row number | F2, F3, F4 |
 | `test_3Dmatrix.py` | Reading and changing voxels in the volume | F1 |
 | `test_geometry.py` | The image has the right shape and the right values | F5, F7, F8, F9 |
+| `test_brightness.py` | The same value has the same brightness in all the frames | F15 |
 | `test_projection.py` | All the planes of the head give an image of the right size, and the FPS is printed | F13, F14 |
 | `test_server.py` | The UI gets the image of the Python code, files can be opened, and the video is the same as the video of `Ex0.py` | F17, F18, F19, N4 |
 
