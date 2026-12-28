@@ -41,7 +41,7 @@ places = (origin + steps * down)[:, np.newaxis] + steps * right
 
 **6. Copy the values** of the voxels to the visible pixels.
 
-If all the points are on one line there is no frame, and the function raises a `ValueError`.
+The function gets only valid planes: `Plane` checks its points when it is created, and raises a `ValueError` with the reason. In the video, such a plane becomes an error frame.
 
 ## The cost
 The work depends on the number of pixels in the image, and almost not on the size of the volume. Each pixel is computed independently of the others, so the algorithm fits a GPU.

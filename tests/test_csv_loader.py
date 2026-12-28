@@ -1,7 +1,7 @@
 import os
 import pytest
 from src.CSVPointLoader import CSVPointLoader
-from src.Plane import Plane
+from src.Plane import InvalidPlane, Plane
 import numpy as np
 
 FILENAME = "data/csvFiles/Ex0.csv"
@@ -103,9 +103,10 @@ def test_load_planes():
     assert len(planes) == 4, f"Expected 4 planes, but got {len(planes)}"
     
     # Verify each item is an instance of Plane
+    # The sides of the third plane are not equal (497.39 and 476.86), so it is not valid
     for index, plane in  enumerate(planes):
-        print(f"\n this is the {index+1} plane , he include {plane.point_count} points")
-        assert isinstance(plane, Plane)
+        assert isinstance(plane, InvalidPlane if index == 2 else Plane)
+    assert planes[2].line == 4
         
     # Check specific details for the first plane (should have 3 points)
     first_plane = planes[0]
@@ -128,5 +129,13 @@ def test_edge_cases_csv_validation():
     
     with pytest.raises(ValueError) as exc_info:
         loader.load_points()
-    
-        assert "Line" in str(exc_info.value)
+
+    assert "Line 35" in str(exc_info.value)
+
+
+def test_a_bad_row_does_not_stop_the_others():
+    """The rows of edge_cases.csv that are not valid, by their line in the file"""
+    planes = CSVPointLoader("data/csvFiles/edge_cases.csv").load_planes()
+    bad = [plane.line for plane in planes if isinstance(plane, InvalidPlane)]
+    assert len(planes) == 16
+    assert bad == [29, 31, 35, 37, 39, 41, 43, 45, 47]
