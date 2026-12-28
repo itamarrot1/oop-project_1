@@ -96,6 +96,17 @@ def test_files_of_the_user_become_a_video(address, tmp_path):
     assert result["fps"] == pytest.approx(result["frames"] / result["seconds"])
 
 
+def test_a_file_with_only_bad_rows_can_be_opened(address, tmp_path):
+    """As in Ex0.py, every row becomes an error frame."""
+    send(address, "/api/nrrd", small_nrrd(tmp_path))
+    content = open("data/csvFiles/correct_format_planes.csv", "rb").read()
+    planes = send(address, "/api/csv/custom", content)["planes"]
+    assert len(planes) == 36 and all("error" in plane for plane in planes)
+    send(address, "/api/video/custom")
+    result = wait_for_video(address)
+    assert (result["state"], result["frames"], result["errors"]) == ("done", 36, 36)
+
+
 def wait_for_video(address):
     for _ in range(600):
         result = json.loads(get(address, "/api/video"))
@@ -134,12 +145,11 @@ def test_video_is_the_video_of_ex0(address, tmp_path):
 
 
 @pytest.mark.parametrize("path, content, message", [
-    ("/api/csv/head", b"header\n3,1,2,3\n", "Line 2"),
     ("/api/csv/head", b"header\n", "no planes"),
     ("/api/csv/other", CSV, "Unknown volume"),
     ("/api/nrrd", b"not a volume", "NRRD"),
     ("/api/nrrd", b"NRRD0004\ntype: short\ndata file: c:/secret.raw\n\n", "another file"),
-], ids=["bad row", "empty csv", "volume", "not nrrd", "detached"])
+], ids=["empty csv", "volume", "not nrrd", "detached"])
 def test_bad_file_gets_a_message(address, path, content, message):
     with pytest.raises(urllib.error.HTTPError) as error:
         send(address, path, content)

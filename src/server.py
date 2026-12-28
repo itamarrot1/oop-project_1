@@ -120,13 +120,10 @@ def describe_plane(plane):
 
 
 def open_csv(name, path, file_name):
-    """Uses a CSV file of the user for one object; a file without any valid plane changes nothing."""
+    """Uses a CSV file of the user for one object; a file without any row changes nothing."""
     check_name(name)
-    planes = CSVPointLoader(str(path)).load_planes()
-    if not planes:
+    if not CSVPointLoader(str(path)).load_planes():
         raise ValueError("There are no planes in the file")
-    if all(isinstance(plane, InvalidPlane) for plane in planes):
-        raise ValueError(f"There are no valid planes in the file. Line {planes[0].line}: {planes[0].error}")
     FILES[name].update(csv=path, csv_name=file_name)
     return read_planes(name)
 
