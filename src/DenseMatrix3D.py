@@ -1,3 +1,5 @@
+from functools import cached_property
+
 import numpy as np
 
 
@@ -12,6 +14,18 @@ class DenseMatrix3D():
         # Returns the dimensions of the NumPy array (sx, sy, sz)
         return self._data.shape
     
+    @cached_property
+    def brightness_range(self) -> tuple[float, float]:
+        """
+        The values that are drawn as black and as white, the same in all the slices of this volume.
+        The brightest 0.1% of the voxels are ignored, because a few bright points would make the rest dark.
+        """
+        sample = self._data[::3, ::3, ::3]          # enough to find the range, and much faster
+        black = sample.min()
+        values = sample[sample > black]             # without the background
+        white = np.percentile(values, 99.9) if values.size else black + 1
+        return float(black), float(white)
+
     def _check_bounds(self, x: int, y: int, z: int) -> None:
         """Helper method to validate that coordinates are within matrix bounds."""
         sx, sy, sz = self.shape

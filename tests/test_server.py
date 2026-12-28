@@ -16,6 +16,7 @@ import pytest
 
 from src.CSVPointLoader import CSVPointLoader
 from src.Projection import project_plane_to_2d
+from src.pipeline import make_frame
 from src.server import load_volume, make_server
 
 
@@ -39,8 +40,8 @@ def test_image_is_the_image_of_the_projection(address, row):
     plane = CSVPointLoader("data/csvFiles/head.csv").load_planes()[row]
     answer = post(address, {"volume": "head", "points": plane.get_points_as_numpy().tolist()})
     png = np.frombuffer(base64.b64decode(answer["image"]), np.uint8)
-    image = project_plane_to_2d(plane, load_volume("head"))
-    expected = cv2.normalize(image, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
+    volume = load_volume("head")
+    expected = make_frame(project_plane_to_2d(plane, volume), volume.brightness_range)
     assert np.array_equal(cv2.imdecode(png, cv2.IMREAD_GRAYSCALE), expected)
 
 

@@ -85,7 +85,7 @@ Lengths and distances are compared with a tolerance of 0.001.
 |---|---|---|
 | F13 | Create an MP4 video with one frame for each plane, in the order of the CSV file | ✅ |
 | F14 | Print the measured FPS at the end | ✅ |
-| F15 | The same voxel value has the same brightness in all the frames of a video | ⬜ each frame has its own scale |
+| F15 | The same voxel value has the same brightness in all the frames of a video | ✅ |
 
 ### 3.5 User interface
 

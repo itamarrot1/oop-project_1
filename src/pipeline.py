@@ -10,9 +10,11 @@ RESOLUTION = 256
 VIDEO_FPS = 30
 
 
-def make_frame(image):
-    """The 8 bit frame of an image, normalized in the same way as in Ex0.py."""
-    return cv2.normalize(image, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
+def make_frame(image, brightness_range):
+    """The 8 bit frame of an image. A value has the same brightness in all the frames of a volume."""
+    black, white = brightness_range
+    scale = 255 / (white - black)
+    return cv2.convertScaleAbs(np.maximum(image, image.dtype.type(black)), alpha=scale, beta=-black * scale)
 
 
 def create_video(volume, planes, output_path, on_frame=lambda done: None, resolution=RESOLUTION):
@@ -22,6 +24,7 @@ def create_video(volume, planes, output_path, on_frame=lambda done: None, resolu
     if not writer.isOpened():
         raise OSError(f"Cannot write a video to {output_path}")
 
+    brightness_range = volume.brightness_range
     projection = normalization = writing = 0.0
     blank = 0
     start = time.perf_counter()
@@ -30,7 +33,7 @@ def create_video(volume, planes, output_path, on_frame=lambda done: None, resolu
         image = project_plane_to_2d(plane, volume, resolution=resolution)
         t1 = time.perf_counter()
         blank += not image.any()
-        frame = make_frame(image)
+        frame = make_frame(image, brightness_range)
         t2 = time.perf_counter()
         writer.write(frame)
         t3 = time.perf_counter()

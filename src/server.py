@@ -27,7 +27,7 @@ from src.pipeline import create_video, make_frame
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
-ALGORITHM = "אחרי תיקון הצורה"
+ALGORITHM = "צורה ובהירות מתוקנות"
 MAX_UPLOAD = 2 ** 30
 
 # The files of each object. "custom" is added when the user opens a file.
@@ -57,7 +57,7 @@ def load_volume(name):
 
 
 def compute_slice(name, points):
-    """Runs the projection, and normalizes the image in the same way as Ex0.py."""
+    """Runs the projection, and makes the frame in the same way as Ex0.py."""
     volume = load_volume(name)
     plane = Plane(points)
 
@@ -65,7 +65,7 @@ def compute_slice(name, points):
     image = project_plane_to_2d(plane, volume)
     milliseconds = (time.perf_counter() - start) * 1000
 
-    png = cv2.imencode(".png", make_frame(image))[1]
+    png = cv2.imencode(".png", make_frame(image, volume.brightness_range))[1]
     origin, right, down = square_around_frame(plane)       # where the image lies in the volume
     return {
         "image": base64.b64encode(png).decode("ascii"),
