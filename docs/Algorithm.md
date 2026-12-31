@@ -32,12 +32,12 @@ Both directions have the same length and are at 90°, so nothing is stretched, a
 **3. Find the place of each pixel.** NumPy computes all the pixels together, without a Python loop:
 
 ```python
-places = (origin + steps * down)[:, np.newaxis] + steps * right
+places = rows[:, np.newaxis] + columns
 ```
 
 **4. Find the closest voxel**, by rounding the place to whole numbers.
 
-**5. Choose the visible pixels** (`pixels_in_frame`). In each row, the frame is between the two points that go down. The distance between them changes evenly, from the top width to the base width. Pixels outside the frame or outside the volume stay black.
+**5. Choose the visible pixels** (`columns_in_frame`). In each row, the frame is between the two points that go down. The distance between them changes evenly, from the top width to the base width. Pixels outside the frame or outside the volume stay black.
 
 **6. Copy the values** of the voxels to the visible pixels.
 
@@ -45,3 +45,13 @@ The function gets only valid planes: `Plane` checks its points when it is create
 
 ## The cost
 The work depends on the number of pixels in the image, and almost not on the size of the volume. Each pixel is computed independently of the others, so the algorithm fits a GPU.
+
+## On the GPU
+
+`src/GpuProjection.py` does steps 3 to 6 on the graphics card, with CuPy:
+
+- The volume is copied to the memory of the GPU once, before the first slice.
+- For each plane, the CPU does steps 1 and 2, and finds where the rows and the columns of the image lie in the volume (`scan_lines`). This is a small amount of data.
+- The GPU computes all the pixels, many at the same time, and the image is copied back.
+
+Both versions get their rows and columns from the same function, and only add them up. So every pixel is exactly the same, and not only close.

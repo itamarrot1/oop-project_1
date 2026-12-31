@@ -5,12 +5,14 @@ from src.CSVPointLoader import CSVPointLoader
 from src.DenseMatrix3D import DenseMatrix3D
 from src.Plane import InvalidPlane
 from src.pipeline import create_video
+from src.projector import DEVICES, create_projector
 
 def main():
-    # 1. Validate command line arguments (file.nrrd, file.csv, file.mp4)
-    if len(sys.argv) < 4:
-        print("Error: Missing arguments.")
-        print("Usage: python Ex0.py <file.nrrd> <file.csv> <file.mp4>")
+    # 1. Validate command line arguments (file.nrrd, file.csv, file.mp4, and where to compute)
+    device = sys.argv[4] if len(sys.argv) > 4 else "auto"
+    if len(sys.argv) < 4 or device not in DEVICES:
+        print("Error: Missing or wrong arguments.")
+        print("Usage: python Ex0.py <file.nrrd> <file.csv> <file.mp4> [auto|cpu|gpu]")
         sys.exit(1)
 
     nrrd_path = sys.argv[1]
@@ -52,8 +54,9 @@ def main():
                 print(f"Line {plane.line} is not a valid plane, and gets an error frame: {plane.error}")
 
         # 5. Create the video: one frame for each plane, in the order of the file
-        print(f"Creating the video of {total_planes} planes...")
-        result = create_video(volume_matrix, planes_list, output_mp4_path)
+        projector = create_projector(volume_matrix, device)
+        print(f"Creating the video of {total_planes} planes. The slices are computed on: {projector.name}")
+        result = create_video(volume_matrix, planes_list, output_mp4_path, projector=projector)
 
         # 6. Print the results
         print(f"\n" + "=" * 40)

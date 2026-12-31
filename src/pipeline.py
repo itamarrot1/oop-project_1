@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 
 from src.Plane import InvalidPlane
-from src.Projection import project_plane_to_2d
+from src.projector import CpuProjector
 
 RESOLUTION = 256
 VIDEO_FPS = 30
@@ -33,8 +33,12 @@ def make_error_frame(plane, resolution=RESOLUTION):
     return frame
 
 
-def create_video(volume, planes, output_path, on_frame=lambda done: None, resolution=RESOLUTION):
-    """Writes the video and returns the measurements. The FPS includes writing the video."""
+def create_video(volume, planes, output_path, on_frame=lambda done: None, resolution=RESOLUTION, projector=None):
+    """
+    Writes the video and returns the measurements. The FPS includes writing the video.
+    The projector computes the slices: see src/projector.py. Without one, they are computed on the CPU.
+    """
+    projector = projector or CpuProjector(volume)
     fourcc = cv2.VideoWriter_fourcc(*"mp4v")
     writer = cv2.VideoWriter(str(output_path), fourcc, VIDEO_FPS, (resolution, resolution), isColor=False)
     if not writer.isOpened():
@@ -51,7 +55,7 @@ def create_video(volume, planes, output_path, on_frame=lambda done: None, resolu
             frame = make_error_frame(plane, resolution)
             t1 = time.perf_counter()
         else:
-            image = project_plane_to_2d(plane, volume, resolution=resolution)
+            image = projector.project(plane, resolution)
             t1 = time.perf_counter()
             blank += not image.any()
             frame = make_frame(image, brightness_range)
@@ -65,6 +69,7 @@ def create_video(volume, planes, output_path, on_frame=lambda done: None, resolu
     total = time.perf_counter() - start
     writer.release()
     return {
+        "device": projector.name,
         "frames": len(planes),
         "blank": blank,
         "errors": errors,

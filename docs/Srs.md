@@ -32,8 +32,10 @@ The project started as assignment 1 of the course. The final project extends it:
 ## 2. Input and output
 
 ```bash
-python Ex0.py <file.nrrd> <file.csv> <file.mp4>
+python Ex0.py <file.nrrd> <file.csv> <file.mp4> [auto|cpu|gpu]
 ```
+
+The last argument is optional. With `auto`, the program uses the GPU if there is one that works, and otherwise the CPU.
 
 - **NRRD:** a volume with 3 dimensions.
 - **CSV:** a header row, and then one plane in each row: the number of points (3 or 4), and x, y, z of each point, in voxels.
@@ -101,9 +103,9 @@ Lengths and distances are compared with a tolerance of 0.001.
 
 | ID | Requirement | Status |
 |---|---|---|
-| F21 | Compute the slices on an NVIDIA GPU | ⬜ |
-| F22 | The GPU gives the same images as the CPU | ⬜ |
-| F23 | The program still works on a computer without a suitable GPU | ⬜ |
+| F21 | Compute the slices on an NVIDIA GPU | ✅ |
+| F22 | The GPU gives the same images as the CPU | ✅ every pixel is equal |
+| F23 | The program still works on a computer without a suitable GPU | ✅ |
 
 ---
 
@@ -143,6 +145,8 @@ P2 is met only at 256 x 256. On this volume, the CPU version (v3) reaches 38 FPS
 | `src/DenseMatrix3D.py` | Holds the volume |
 | `src/Plane.py` | Holds the points of one plane |
 | `src/Projection.py` | Computes the slice of a plane |
+| `src/GpuProjection.py` | Computes the same slice on the GPU |
+| `src/projector.py` | Chooses between the CPU and the GPU |
 | `src/pipeline.py` | Creates the video and measures the time of each step |
 | `src/server.py` | Connects the UI to the Python code |
 | `src/build_volumes.py` | Prepares the volumes for the 3D view |

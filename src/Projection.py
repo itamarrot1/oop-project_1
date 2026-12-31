@@ -35,9 +35,9 @@ def square_around_frame(plane: Plane):
     return (top + base) / 2 - right / 2 - down / 2, right, down
 
 
-def pixels_in_frame(plane: Plane, side: float, resolution: int) -> np.ndarray:
+def columns_in_frame(plane: Plane, side: float, resolution: int):
     """
-    Marks the pixels that are inside the frame.
+    The part of each row that is inside the frame: its first column, and the column after its last one.
     Two points go down together, from a1 to b and from a2 to c. In each row, the frame is between them.
     """
     a1, a2, b, c = frame_corners(plane)
@@ -47,9 +47,22 @@ def pixels_in_frame(plane: Plane, side: float, resolution: int) -> np.ndarray:
     from_center = np.linspace(-side / 2, side / 2, resolution)   # the distance of each row and column
     progress = from_center / height + 0.5                        # 0 at the top of the frame, 1 at its base
     width = top_width + progress * (base_width - top_width)      # the distance between the two points
-    in_height = np.abs(from_center) <= height / 2 + EPS
-    in_width = np.abs(from_center) <= width[:, np.newaxis] / 2 + EPS
-    return in_height[:, np.newaxis] & in_width
+    half = np.where(np.abs(from_center) <= height / 2 + EPS, width / 2 + EPS, -1)     # -1: above or below the frame
+    first = np.searchsorted(from_center, -half, side="left")
+    end = np.searchsorted(from_center, half, side="right")
+    return first, end
+
+
+def scan_lines(plane: Plane, resolution: int):
+    """
+    Everything that is needed to compute the pixels of the image, on the CPU or on the GPU:
+    the place of the pixel in a row and a column is rows[row] + columns[column],
+    and it is inside the frame if first[row] <= column < end[row].
+    """
+    origin, right, down = square_around_frame(plane)
+    steps = np.linspace(0, 1, resolution, dtype=np.float32)[:, np.newaxis]
+    first, end = columns_in_frame(plane, np.linalg.norm(right), resolution)
+    return origin + steps * down, steps * right, first, end
 
 
 def project_plane_to_2d(plane: Plane, volume: DenseMatrix3D, resolution: int = 256) -> np.ndarray:
@@ -57,17 +70,17 @@ def project_plane_to_2d(plane: Plane, volume: DenseMatrix3D, resolution: int = 2
     Creates the image of the part of the volume that is inside the frame of the plane.
     The top of the frame is at the top of the image. Pixels outside the frame or the volume are 0.
     """
-    # 1. Find where the image lies in the volume
-    origin, right, down = square_around_frame(plane)
+    # 1. Find where the rows and the columns of the image lie in the volume
+    rows, columns, first, end = scan_lines(plane, resolution)
 
-    # 2. Compute the place of all the pixels together. Shape: (resolution, resolution, 3)
-    steps = np.linspace(0, 1, resolution, dtype=np.float32)[:, np.newaxis]
-    places = (origin + steps * down)[:, np.newaxis] + steps * right
+    # 2. Find the closest voxel of all the pixels together. Shape: (resolution, resolution, 3)
+    voxels = np.rint(rows[:, np.newaxis] + columns).astype(np.intp)
 
-    # 3. Find the closest voxel of each pixel
-    voxels = np.rint(places).astype(np.intp)
+    # 3. Choose the pixels that are inside the volume and inside the frame
     in_volume = ((voxels >= 0) & (voxels < volume.shape)).all(axis=-1)
-    visible = in_volume & pixels_in_frame(plane, np.linalg.norm(right), resolution)
+    column = np.arange(resolution)
+    in_frame = (column >= first[:, np.newaxis]) & (column < end[:, np.newaxis])
+    visible = in_volume & in_frame
 
     # 4. Copy the values of the visible pixels, and leave the others black
     x, y, z = voxels[visible].T
