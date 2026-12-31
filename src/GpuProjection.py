@@ -66,6 +66,7 @@ class GpuProjector:
     def __init__(self, volume: DenseMatrix3D):
         self.cupy = import_cupy()
         self.name = self.cupy.cuda.runtime.getDeviceProperties(0)["name"].decode()
+        self.volume_on_cpu = volume
         self.shape = volume.shape
         data = np.ascontiguousarray(volume._data)
         self.volume = self.cupy.asarray(data.astype(data.dtype.newbyteorder("="), copy=False)).ravel()

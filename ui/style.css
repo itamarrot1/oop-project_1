@@ -9,6 +9,11 @@ h1 { font-size: 26px; font-weight: 700; line-height: 1.2; margin: 0; }
 h2 { font-size: 17px; margin: 0 0 10px; }
 main { max-width: 1180px; margin: 0 auto; padding: 0 20px 24px; }
 
+.device { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; margin-bottom: 10px; min-height: 38px; }
+.device p { margin: 0; }
+.device p::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-inline-end: 8px; background: var(--line); }
+.device p.cpu::before { background: var(--right); } .device p.gpu::before { background: #2f9e55; }
+
 .views { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: end; }
 figure { margin: 0; min-width: 0; }
 figcaption { font-weight: 600; margin-bottom: 6px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; }

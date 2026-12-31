@@ -25,7 +25,7 @@ const OBJECTS = {
 const SHAPES = { square: { top: 1, size: 1 }, trapezoid: { top: 0.5, size: 1.2 }, triangle: { top: 0, size: 1.35 } };
 
 const volumes = {};
-const state = { mode: "free", planes: [], plane: 0, object: "head", shape: "square", turn: 90, tilt: 0, depth: 0.5, built: 1, camTurn: 38, camTilt: 16, hover: null };
+const state = { device: "auto", mode: "free", planes: [], plane: 0, object: "head", shape: "square", turn: 90, tilt: 0, depth: 0.5, built: 1, camTurn: 38, camTilt: 16, hover: null };
 let vol = null, frame = null, slice = null, animation = 0, dirty = false;
 
 /* ---------- volumes ---------- */
@@ -108,16 +108,17 @@ let asking = false, askAgain = false;
 async function askForSlice() {
   if (asking) { askAgain = true; return; }
   asking = true;
-  const asked = frame, name = state.object;
+  const asked = frame, name = state.object, device = state.device;
   const { a1, a2, b, c } = frame;
   const points = frame.plane || (frame.points === 4 ? [a1, b, a2, c] : [a1, b, c]).map(toFile);
   try {
-    const response = await fetch("/api/slice", { method: "POST", body: JSON.stringify({ volume: name, points }) });
+    const response = await fetch("/api/slice", { method: "POST", body: JSON.stringify({ volume: name, points, device }) });
     const answer = await response.json();
     if (!response.ok) throw new Error(answer.error);
     const image = new Image();
     image.src = "data:image/png;base64," + answer.image;
     await image.decode();
+    if (device === state.device) showDevice(answer.device);
     if (name === state.object && frame) showSlice(asked, answer, image);
   } catch (error) {
     console.error(error);
@@ -140,6 +141,16 @@ function showSlice(asked, answer, image) {
   slice = { frame: asked, canvas, pixels: ctx.getImageData(0, 0, image.width, image.height).data, origin, right: arrow(answer.right), down: arrow(answer.down) };
   $("problem").hidden = true;
   $("source").innerHTML = `${answer.algorithm}, <bdi dir="ltr">${answer.milliseconds.toFixed(1)} ms</bdi>`;
+}
+
+/* The line that says where the code runs now. It shows what the server really used, and not what was asked for. */
+function showDevice(name) {
+  const cpu = name === "CPU", noGpu = cpu && state.device === "auto";
+  const line = `רץ עכשיו על: <b>${cpu ? "המעבד (CPU)" : `כרטיס המסך (GPU), <bdi>${name}</bdi>`}</b>${noGpu ? ". לא נמצא כרטיס מסך שאפשר להשתמש בו." : ""}`;
+  if ($("device").dataset.line === line) return;
+  $("device").dataset.line = $("device").innerHTML = line;
+  $("device").className = cpu ? "cpu" : "gpu";
+  $("devices").hidden = noGpu;
 }
 
 /* A plane that is not valid has no frame. The image is its error frame, as in the video. */
@@ -356,6 +367,7 @@ function sync() {
   $("turn").value = state.turn; $("turnOut").textContent = Math.round(state.turn) + "°";
   $("tilt").value = state.tilt; $("tiltOut").textContent = Math.round(state.tilt) + "°";
   for (const b of document.querySelectorAll("[data-mode]")) b.setAttribute("aria-pressed", b.dataset.mode === state.mode);
+  for (const b of document.querySelectorAll("[data-device]")) { b.setAttribute("aria-pressed", b.dataset.device === state.device); b.disabled = creating; }
   $("free").hidden = state.mode !== "free"; $("files").hidden = state.mode !== "files";
   const planes = state.planes.length;
   $("plane").max = Math.max(planes - 1, 0); $("plane").value = state.plane; $("planeOut").textContent = planes ? `${state.plane + 1} / ${planes}` : "";
@@ -515,7 +527,7 @@ $("createVideo").onclick = async () => {
   $("result").hidden = $("download").hidden = true;
   $("progress").hidden = false; $("progress").value = 0; $("videoText").hidden = false;
   try {
-    let video = await api(`video/${state.object}`, "");
+    let video = await api(`video/${state.object}`, state.device);
     while (video.state === "running") {
       $("progress").value = video.done / video.total;
       $("videoText").textContent = `פריים ${video.done} מתוך ${video.total}`;
@@ -533,10 +545,18 @@ function showResult(video) {
   const parts = [["חישוב החתכים", video.projection], ["נרמול", video.normalization], ["כתיבת הסרטון", video.writing]];
   $("videoText").hidden = true; $("result").hidden = $("download").hidden = false;
   $("fps").textContent = Math.round(video.fps);
-  $("summary").textContent = `${video.frames} פריימים ב־${video.seconds.toFixed(2)} שניות. במטלה: חובה 30, רצוי 100.` + (video.blank ? ` ${video.blank} פריימים יצאו שחורים, כי המישור שלהם לא פוגע בגוף.` : "") + (video.errors ? ` פריימי שגיאה, של מישורים לא תקינים: ${video.errors}.` : "");
+  $("summary").textContent = `${video.frames} פריימים ב־${video.seconds.toFixed(2)} שניות, על ${video.device === "CPU" ? "המעבד" : "כרטיס המסך"}. במטלה: חובה 30, רצוי 100.` + (video.blank ? ` ${video.blank} פריימים יצאו שחורים, כי המישור שלהם לא פוגע בגוף.` : "") + (video.errors ? ` פריימי שגיאה, של מישורים לא תקינים: ${video.errors}.` : "");
   [...$("parts").children].forEach((bar, i) => { bar.style.flexGrow = parts[i][1]; });
   $("legend").innerHTML = parts.map(([name, time]) => `<li>${name}: ${Math.round(time / video.seconds * 100)}%</li>`).join("");
 }
+
+for (const b of document.querySelectorAll("[data-device]")) b.onclick = () => {
+  if (b.dataset.device === state.device) return;
+  stop();
+  state.device = b.dataset.device;
+  sync();
+  if (frame) askForSlice();
+};
 
 for (const b of document.querySelectorAll("[data-mode]")) b.onclick = async () => {
   if (!vol || b.dataset.mode === state.mode) return;

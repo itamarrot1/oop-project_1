@@ -20,10 +20,11 @@ import numpy as np
 from src.CSVPointLoader import CSVPointLoader
 from src.DenseMatrix3D import DenseMatrix3D
 from src.Plane import InvalidPlane, Plane
-from src.Projection import square_around_frame, project_plane_to_2d
+from src.Projection import square_around_frame
 from src.VolumeLoader import VolumeLoader
 from src.build_volumes import prepare
 from src.pipeline import create_video, make_error_frame, make_frame
+from src.projector import create_projector
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
@@ -37,8 +38,10 @@ FILES = {
     "cake": {"nrrd": DATA / "nrrd" / "biscuit_cake.nrrd", "csv": DATA / "csvFiles" / "biscuit_cake.csv", "csv_name": "biscuit_cake.csv"},
 }
 volumes = {}                                    # name: DenseMatrix3D, loaded once
+projectors = {}                                 # (name, device): what computes the slices of this volume
 video = {"state": "none"}                       # none, running, done or failed
 lock = threading.Lock()
+projector_lock = threading.Lock()
 work_folder = tempfile.TemporaryDirectory(prefix="mpr_ui_", ignore_cleanup_errors=True)
 WORK = Path(work_folder.name)
 
@@ -56,18 +59,29 @@ def load_volume(name):
         return volumes[name]
 
 
+def get_projector(name, device):
+    """What computes the slices of this volume. With "auto" it is the GPU if it works, and otherwise the CPU."""
+    volume = load_volume(name)
+    with projector_lock:
+        projector = projectors.get((name, device))
+        if projector is None or projector.volume_on_cpu is not volume:
+            projector = projectors[name, device] = create_projector(volume, device)
+        return projector
+
+
 def to_text(frame):
     """A frame as a PNG image that the browser can show."""
     return base64.b64encode(cv2.imencode(".png", frame)[1]).decode("ascii")
 
 
-def compute_slice(name, points):
+def compute_slice(name, points, device="auto"):
     """Runs the projection, and makes the frame in the same way as Ex0.py."""
     volume = load_volume(name)
     plane = Plane(points)
+    projector = get_projector(name, device)
 
     start = time.perf_counter()
-    image = project_plane_to_2d(plane, volume)
+    image = projector.project(plane)
     milliseconds = (time.perf_counter() - start) * 1000
 
     origin, right, down = square_around_frame(plane)       # where the image lies in the volume
@@ -75,6 +89,7 @@ def compute_slice(name, points):
         "image": to_text(make_frame(image, volume.brightness_range)),
         "milliseconds": round(milliseconds, 2),
         "algorithm": ALGORITHM,
+        "device": projector.name,
         "origin": origin.tolist(),
         "right": right.tolist(),
         "down": down.tolist(),
@@ -84,7 +99,7 @@ def compute_slice(name, points):
 def read_slice_request(body):
     request = json.loads(body)
     check_name(request["volume"])
-    return request["volume"], request["points"]
+    return request["volume"], request["points"], request.get("device", "auto")
 
 
 def open_nrrd(path):
@@ -128,12 +143,13 @@ def open_csv(name, path, file_name):
     return read_planes(name)
 
 
-def start_video(name):
+def start_video(name, device="auto"):
     """Creates the video in the background, so that the browser can show the progress."""
     volume = load_volume(name)
     if FILES[name]["csv"] is None:
         raise ValueError("Choose a CSV file first")
     planes = CSVPointLoader(str(FILES[name]["csv"])).load_planes()
+    projector = get_projector(name, device)
     with lock:
         if video["state"] == "running":
             raise ValueError("A video is being created now")
@@ -142,7 +158,7 @@ def start_video(name):
 
     def run():
         try:
-            result = create_video(volume, planes, WORK / "video.mp4", lambda done: video.update(done=done))
+            result = create_video(volume, planes, WORK / "video.mp4", lambda done: video.update(done=done), projector=projector)
             video.update(result, state="done")
         except Exception as error:
             video.update(state="failed", error=str(error))
@@ -154,11 +170,11 @@ def start_video(name):
 class Handler(SimpleHTTPRequestHandler):
     """Serves the files of ui/ and these addresses:
 
-    POST /api/slice           {"volume": name, "points": [[x, y, z], ...]} -> the image of one plane
+    POST /api/slice           {"volume": name, "points": [[x, y, z], ...], "device": "auto"} -> the image of one plane
     POST /api/nrrd            the bytes of an NRRD file -> the volume for the 3D view
     POST /api/csv/<volume>    the bytes of a CSV file -> its planes
     GET  /api/planes/<volume> the planes of the current CSV file
-    POST /api/video/<volume>  starts to create the video
+    POST /api/video/<volume>  "auto", "cpu" or "gpu" -> starts to create the video
     GET  /api/video           the progress, and the measurements at the end
     GET  /api/video.mp4       the video itself
     """
@@ -192,7 +208,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self.answer(open_csv, name, self.save_upload(length, ".csv"),
                                unquote(self.headers.get("X-File-Name", "")))
         if action == "video":
-            return self.answer(start_video, name)
+            return self.answer(start_video, name, self.rfile.read(length).decode() or "auto")
         self.send_json(404, {"error": "Unknown address"})
 
     def save_upload(self, length, suffix):

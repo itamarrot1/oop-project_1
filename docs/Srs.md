@@ -106,6 +106,7 @@ Lengths and distances are compared with a tolerance of 0.001.
 | F21 | Compute the slices on an NVIDIA GPU | ✅ |
 | F22 | The GPU gives the same images as the CPU | ✅ every pixel is equal |
 | F23 | The program still works on a computer without a suitable GPU | ✅ |
+| F24 | The UI shows whether the code runs on the CPU or on the GPU, and lets the user choose | ✅ |
 
 ---
 
