@@ -12,6 +12,7 @@
   <div class="segment" id="modes" role="group" aria-label="מה עושים">
     <button data-mode="free">חיתוך חופשי</button>
     <button data-mode="files">מקבצים לסרטון</button>
+    <button data-mode="compare">מעבד מול כרטיס מסך</button>
   </div>
   <div class="segment" id="objects" role="group" aria-label="מה חותכים">
     <button data-object="head">ראש</button>
@@ -22,6 +23,38 @@
 </header>
 
 <main>
+  <section id="compare" hidden>
+    <div class="race">
+      <figure class="cpu">
+        <figcaption>המעבד (CPU)</figcaption>
+        <div class="screen"><canvas id="cpuFrame" width="256" height="256" aria-label="החתך האחרון שהמעבד סיים"></canvas></div>
+        <div class="track" aria-hidden="true"><i id="cpuBar"></i></div>
+        <p class="count" id="cpuCount"></p>
+      </figure>
+      <figure class="gpu">
+        <figcaption>כרטיס המסך (GPU) <span id="gpuName"></span></figcaption>
+        <div class="screen"><canvas id="gpuFrame" width="256" height="256" aria-label="החתך האחרון שכרטיס המסך סיים"></canvas><p class="loading" id="noGpu" hidden></p></div>
+        <div class="track" aria-hidden="true"><i id="gpuBar"></i></div>
+        <p class="count" id="gpuCount"></p>
+      </figure>
+    </div>
+    <p class="story" id="verdict" aria-live="polite"></p>
+    <div class="group">
+      <div class="race-controls">
+        <button class="action primary" id="measure">מדוד עכשיו</button>
+        <button class="action" id="replay" hidden>הצג שוב</button>
+        <div class="segment" id="speeds" role="group" aria-label="מהירות ההצגה" hidden>
+          <button data-speed="1">זמן אמיתי</button>
+          <button data-speed="5">איטי פי 5</button>
+          <button data-speed="20">איטי פי 20</button>
+        </div>
+      </div>
+      <progress id="compareProgress" max="1" value="0" hidden></progress>
+      <p class="explain" id="compareText"></p>
+      <p class="error" id="compareError" role="alert" hidden></p>
+    </div>
+  </section>
+
   <div class="device">
     <p id="device" aria-live="polite">בודק על מה אפשר לחשב…</p>
     <div class="segment" id="devices" role="group" aria-label="על מה לחשב" hidden>

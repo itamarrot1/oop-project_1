@@ -23,6 +23,7 @@ from src.Plane import InvalidPlane, Plane
 from src.Projection import square_around_frame
 from src.VolumeLoader import VolumeLoader
 from src.build_volumes import prepare
+from src.compare import compare
 from src.pipeline import create_video, make_error_frame, make_frame
 from src.projector import create_projector
 
@@ -40,6 +41,7 @@ FILES = {
 volumes = {}                                    # name: DenseMatrix3D, loaded once
 projectors = {}                                 # (name, device): what computes the slices of this volume
 video = {"state": "none"}                       # none, running, done or failed
+comparison = {"state": "none"}                  # the same states
 lock = threading.Lock()
 projector_lock = threading.Lock()
 work_folder = tempfile.TemporaryDirectory(prefix="mpr_ui_", ignore_cleanup_errors=True)
@@ -143,6 +145,35 @@ def open_csv(name, path, file_name):
     return read_planes(name)
 
 
+def check_nothing_runs():
+    """Two jobs at the same time would slow each other, and the measurements would be wrong."""
+    if "running" in (video["state"], comparison["state"]):
+        raise ValueError("Another video or comparison is running now")
+
+
+def start_comparison(name):
+    """Measures the CPU and the GPU in the background, with the current files of the object."""
+    check_name(name)
+    files = dict(FILES[name])
+    if files["csv"] is None:
+        raise ValueError("Choose a CSV file first")
+    with lock:
+        check_nothing_runs()
+        comparison.clear()
+        comparison.update(state="running", volume=name, csv=files["csv_name"], done=0, total=1, device="cpu")
+
+    def run():
+        try:
+            result = compare(files["nrrd"], files["csv"], WORK,
+                             lambda done, total, device: comparison.update(done=done, total=total, device=device))
+            comparison.update(result, state="done")
+        except Exception as error:
+            comparison.update(state="failed", error=str(error))
+
+    threading.Thread(target=run, daemon=True).start()
+    return dict(comparison)
+
+
 def start_video(name, device="auto"):
     """Creates the video in the background, so that the browser can show the progress."""
     volume = load_volume(name)
@@ -151,8 +182,7 @@ def start_video(name, device="auto"):
     planes = CSVPointLoader(str(FILES[name]["csv"])).load_planes()
     projector = get_projector(name, device)
     with lock:
-        if video["state"] == "running":
-            raise ValueError("A video is being created now")
+        check_nothing_runs()
         video.clear()
         video.update(state="running", volume=name, done=0, total=len(planes))
 
@@ -177,18 +207,25 @@ class Handler(SimpleHTTPRequestHandler):
     POST /api/video/<volume>  "auto", "cpu" or "gpu" -> starts to create the video
     GET  /api/video           the progress, and the measurements at the end
     GET  /api/video.mp4       the video itself
+    POST /api/compare/<volume> starts to measure the CPU and the GPU
+    GET  /api/compare         the progress, and the times of all the frames at the end
+    GET  /api/compare.jpg     all the frames in one image
     """
 
     def do_GET(self):
         if not self.path.startswith("/api/"):
             return super().do_GET()
-        action, _, name = self.path[5:].partition("/")
+        action, _, name = self.path[5:].partition("?")[0].partition("/")
         if action == "planes":
             return self.answer(read_planes, name)
         if action == "video":
             return self.answer(dict, video)
         if action == "video.mp4" and video["state"] == "done":
             return self.send_video()
+        if action == "compare":
+            return self.answer(dict, comparison)
+        if action == "compare.jpg" and comparison["state"] == "done":
+            return self.send_content("image/jpeg", (WORK / "compare.jpg").read_bytes())
         self.send_json(404, {"error": "Unknown address"})
 
     def do_POST(self):
@@ -209,6 +246,8 @@ class Handler(SimpleHTTPRequestHandler):
                                unquote(self.headers.get("X-File-Name", "")))
         if action == "video":
             return self.answer(start_video, name, self.rfile.read(length).decode() or "auto")
+        if action == "compare":
+            return self.answer(start_comparison, name)
         self.send_json(404, {"error": "Unknown address"})
 
     def save_upload(self, length, suffix):
@@ -235,9 +274,11 @@ class Handler(SimpleHTTPRequestHandler):
         self.wfile.write(content)
 
     def send_json(self, status, content):
-        body = json.dumps(content).encode("utf-8")
+        self.send_content("application/json", json.dumps(content).encode("utf-8"), status)
+
+    def send_content(self, kind, body, status=200):
         self.send_response(status)
-        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)

@@ -368,7 +368,9 @@ function sync() {
   $("tilt").value = state.tilt; $("tiltOut").textContent = Math.round(state.tilt) + "°";
   for (const b of document.querySelectorAll("[data-mode]")) b.setAttribute("aria-pressed", b.dataset.mode === state.mode);
   for (const b of document.querySelectorAll("[data-device]")) { b.setAttribute("aria-pressed", b.dataset.device === state.device); b.disabled = creating; }
-  $("free").hidden = state.mode !== "free"; $("files").hidden = state.mode !== "files";
+  const comparing = state.mode === "compare";
+  $("free").hidden = state.mode !== "free"; $("files").hidden = state.mode !== "files"; $("compare").hidden = !comparing;
+  for (const part of document.querySelectorAll(".views, #story, .device")) part.hidden = comparing;
   const planes = state.planes.length;
   $("plane").max = Math.max(planes - 1, 0); $("plane").value = state.plane; $("planeOut").textContent = planes ? `${state.plane + 1} / ${planes}` : "";
   $("plane").disabled = $("browse").disabled = !planes;
@@ -442,6 +444,7 @@ async function choose(name) {
     vol = loaded; slice = null;
     uploadVolume();
     if (state.mode === "files") await usePlanes(await api(`planes/${name}`)); else cut({ depth: 0.5 });
+    if (state.mode === "compare") showComparison();
     $("loading").hidden = true;
   } catch (error) {
     console.error(error);
@@ -499,7 +502,7 @@ async function openFile(input, action) {
   const file = input.files[0];
   input.value = "";                                      // the same file can be opened again
   if (!file) return;
-  stop(); showError("");
+  stop(); showError(""); race = null;                    // the last comparison was of other files
   try { await action(file); } catch (error) { showError(`${file.name}: ${error.message}`); }
   $("loading").hidden = true;
 }
@@ -564,8 +567,106 @@ for (const b of document.querySelectorAll("[data-mode]")) b.onclick = async () =
   state.mode = b.dataset.mode;
   sync();
   if (state.mode === "free") return cut({});
+  if (state.mode === "compare") return showComparison();
   try { usePlanes(await api(`planes/${state.object}`)); } catch (error) { showError(error.message); }
 };
+
+/* ---------- the CPU and the GPU side by side ---------- */
+
+let race = null, measuring = false, slow = 5;            // race: the measured times of both, and the image with all the frames
+
+function resetComparison() {
+  if (measuring) return;
+  $("verdict").textContent = "אותם חתכים בדיוק מחושבים פעמיים: פעם על המעבד ופעם על כרטיס המסך.";
+  $("compareText").textContent = "כל צד ירוץ 3 פעמים כתוכנית נפרדת, אחד אחרי השני, כדי שלא יפריעו זה לזה. רק אחרי המדידה מוצגים שניהם יחד.";
+  $("replay").hidden = $("speeds").hidden = $("noGpu").hidden = true;
+  $("gpuName").textContent = ""; $("compareError").hidden = true;
+  for (const side of ["cpu", "gpu"]) {
+    $(side + "Frame").getContext("2d").clearRect(0, 0, 256, 256);
+    $(side + "Bar").style.width = 0; $(side + "Count").textContent = "";
+  }
+}
+
+$("measure").onclick = async () => {
+  if (measuring) return;
+  stop(); resetComparison(); race = null;
+  measuring = true; $("measure").disabled = true;
+  $("compareProgress").hidden = false; $("compareProgress").value = 0;
+  try {
+    let answer = await api(`compare/${state.object}`, "");
+    while (answer.state === "running") {
+      $("compareProgress").value = answer.done / answer.total;
+      $("compareText").textContent = `מודד את ${answer.device === "cpu" ? "המעבד" : "כרטיס המסך"}: הרצה ${answer.done + 1} מתוך ${answer.total}`;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      answer = await api("compare");
+    }
+    if (answer.state !== "done") throw new Error(answer.error);
+    const image = new Image();
+    image.src = "/api/compare.jpg?" + Date.now();
+    await image.decode();
+    measuring = false;
+    race = { ...answer, image };
+    if (state.mode === "compare") showComparison();
+  } catch (error) {
+    measuring = false; resetComparison();
+    $("compareError").textContent = error.message; $("compareError").hidden = false;
+  }
+  $("measure").disabled = false; $("compareProgress").hidden = true;
+};
+
+/* Shows the last measurement if it is of this object, and otherwise an empty screen. */
+function showComparison() {
+  if (measuring) return;
+  if (race && race.volume === state.object) { describeRace(); playRace(); } else resetComparison();
+}
+
+function describeRace() {
+  const { cpu, gpu } = race;
+  const runs = (side) => `<bdi dir="ltr">${side.all_fps.join(", ")}</bdi>`;
+  $("compareText").innerHTML = `<bdi>${race.csv}</bdi>, ${cpu.times.length} פריימים בגודל 256×256. הזמן כולל חישוב, בהירות וכתיבת הסרטון. מוצגת ההרצה האמצעית.`
+    + ` פריימים בשנייה בכל ההרצות: במעבד ${runs(cpu)}` + (gpu ? `, בכרטיס המסך ${runs(gpu)}. לא כולל הכנה חד־פעמית של הכרטיס: ${gpu.setup.toFixed(1)} שניות.` : ".");
+  $("gpuName").textContent = gpu ? gpu.device : "";
+  $("noGpu").hidden = Boolean(gpu);
+  $("noGpu").textContent = gpu ? "" : "לא נמצא כרטיס מסך שאפשר להשתמש בו, ולכן נמדד רק המעבד.";
+  $("replay").hidden = $("speeds").hidden = false;
+}
+
+/* The last number of frames that were ready at this second. */
+function readyAt(times, second) {
+  let low = 0, high = times.length;
+  while (low < high) { const middle = (low + high) >> 1; if (times[middle] <= second) low = middle + 1; else high = middle; }
+  return low;
+}
+
+function showRace(second) {
+  const { columns, size } = race.sheet;
+  for (const side of ["cpu", "gpu"]) {
+    if (!race[side]) continue;
+    const { times, fps } = race[side], n = times.length, done = readyAt(times, second), ctx = $(side + "Frame").getContext("2d");
+    if (done) ctx.drawImage(race.image, ((done - 1) % columns) * size, Math.floor((done - 1) / columns) * size, size, size, 0, 0, 256, 256);
+    else ctx.clearRect(0, 0, 256, 256);
+    $(side + "Bar").style.width = done / n * 100 + "%";
+    $(side + "Count").innerHTML = done === n ? `<b>סיים ב־${times[n - 1].toFixed(2)} שניות</b>, ${Math.round(fps)} פריימים בשנייה`
+      : `${done} מתוך ${n} חתכים, ${second.toFixed(2)} שניות`;
+  }
+}
+
+function playRace() {
+  if (!race) return;
+  for (const b of document.querySelectorAll("[data-speed]")) b.setAttribute("aria-pressed", +b.dataset.speed === slow);
+  const last = Math.max(...["cpu", "gpu"].map((side) => race[side] ? race[side].times.at(-1) : 0));
+  $("verdict").textContent = slow === 1 ? "מוצג בזמן אמיתי." : `הילוך איטי פי ${slow}. השניות שמופיעות הן השניות האמיתיות.`;
+  animate(last * slow * 1000, (t) => { showRace(t * last); if (t === 1) showVerdict(); });
+}
+
+function showVerdict() {
+  if (!race.gpu) { $("verdict").textContent = `המעבד מגיע ל־${Math.round(race.cpu.fps)} פריימים בשנייה.`; return; }
+  const ratio = race.cpu.seconds / race.gpu.seconds;
+  $("verdict").innerHTML = `<b>${ratio >= 1 ? "כרטיס המסך" : "המעבד"} היה מהיר פי ${Math.max(ratio, 1 / ratio).toFixed(1)}.</b> ${race.same_video ? "שני הסרטונים זהים לגמרי." : "שימו לב: הסרטונים לא זהים."}`;
+}
+
+$("replay").onclick = playRace;
+for (const b of document.querySelectorAll("[data-speed]")) b.onclick = () => { slow = +b.dataset.speed; playRace(); };
 
 let drag = null;
 $("overlay").onpointerdown = (e) => { drag = [e.clientX, e.clientY]; $("overlay").setPointerCapture(e.pointerId); $("hint").style.opacity = 0; };

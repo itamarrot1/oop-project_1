@@ -119,13 +119,30 @@ def test_a_file_with_only_bad_rows_can_be_opened(address, tmp_path):
     assert (result["state"], result["frames"], result["errors"]) == ("done", 36, 36)
 
 
-def wait_for_video(address):
+def wait_for_video(address, path="/api/video"):
     for _ in range(600):
-        result = json.loads(get(address, "/api/video"))
+        result = json.loads(get(address, path))
         if result["state"] != "running":
             return result
         time.sleep(0.1)
     raise TimeoutError("The video was not created")
+
+
+def test_comparison_measures_every_frame(address, tmp_path):
+    send(address, "/api/nrrd", small_nrrd(tmp_path))
+    send(address, "/api/csv/custom", CSV)
+    send(address, "/api/compare/custom")
+    with pytest.raises(urllib.error.HTTPError):           # two jobs together would spoil the measurement
+        send(address, "/api/video/custom")
+    result = wait_for_video(address, "/api/compare")
+    assert result["state"] == "done", result
+    assert len(result["cpu"]["all_fps"]) == 3
+    for side in filter(None, (result["cpu"], result["gpu"])):
+        assert len(side["times"]) == 3 and side["times"] == sorted(side["times"])
+        assert side["times"][-1] == pytest.approx(side["seconds"], abs=0.05)
+    assert result["same_video"] if result["gpu"] else "GPU" in result["problem"]
+    sheet = cv2.imdecode(np.frombuffer(get(address, "/api/compare.jpg?1"), np.uint8), cv2.IMREAD_GRAYSCALE)
+    assert sheet.shape == (512, 512) and sheet[:256, :256].max() > 200
 
 
 def read_frames(path):

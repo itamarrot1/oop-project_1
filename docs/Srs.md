@@ -97,7 +97,7 @@ Lengths and distances are compared with a tolerance of 0.001.
 | F17 | The image of the slice is computed by the Python code of the project, and not by the browser | ✅ |
 | F18 | Open NRRD and CSV files of the user, create the video, and show the FPS and the time of each step | ✅ |
 | F19 | Show a message when a file has an error, and keep the previous file | ✅ |
-| F20 | Show the CPU and the GPU side by side, using only times that were really measured | ⬜ |
+| F20 | Show the CPU and the GPU side by side, using only times that were really measured | ✅ |
 
 ### 3.6 GPU
 
@@ -149,6 +149,7 @@ P2 is met only at 256 x 256. On this volume, the CPU version (v3) reaches 38 FPS
 | `src/GpuProjection.py` | Computes the same slice on the GPU |
 | `src/projector.py` | Chooses between the CPU and the GPU |
 | `src/pipeline.py` | Creates the video and measures the time of each step |
+| `src/compare.py` | Measures the CPU and the GPU in separate programs, for the comparison screen |
 | `src/server.py` | Connects the UI to the Python code |
 | `src/build_volumes.py` | Prepares the volumes for the 3D view |
 | `ui/` | The web page |

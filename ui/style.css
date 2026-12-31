@@ -32,6 +32,15 @@ figcaption { font-weight: 600; margin-bottom: 6px; display: flex; flex-wrap: wra
 .story bdi { font-variant-numeric: tabular-nums; }
 .swatch { flex: none; width: 30px; height: 30px; border-radius: 6px; border: 2px solid var(--pixel); }
 
+.race { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: end; }
+.race .screen { display: grid; place-items: center; }
+.race .screen canvas { position: static; width: auto; height: 100%; max-width: 100%; aspect-ratio: 1; object-fit: contain; }
+.track { height: 12px; border-radius: 4px; overflow: hidden; background: var(--line); margin-top: 8px; }
+.track i { display: block; height: 100%; width: 0; background: var(--right); } .gpu .track i { background: #2f9e55; }
+.count { margin: 6px 0 0; min-height: 1.5em; font-size: 18px; font-variant-numeric: tabular-nums; }
+.race-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .race-controls .action { margin: 0; }
+#compareProgress { margin-top: 12px; }
+
 .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
 .group { background: var(--card); border-radius: 10px; padding: 14px 16px 16px; min-width: 0; }
 .explain { margin: 12px 0 6px; color: var(--soft); }
