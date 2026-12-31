@@ -97,7 +97,7 @@ Lengths and distances are compared with a tolerance of 0.001.
 | F17 | The image of the slice is computed by the Python code of the project, and not by the browser | ✅ |
 | F18 | Open NRRD and CSV files of the user, create the video, and show the FPS and the time of each step | ✅ |
 | F19 | Show a message when a file has an error, and keep the previous file | ✅ |
-| F20 | Show the CPU and the GPU side by side, using only times that were really measured | ✅ |
+| F20 | Show the CPU and the GPU side by side, using only times that were really measured. The user chooses the size of the image | ✅ |
 
 ### 3.6 GPU
 

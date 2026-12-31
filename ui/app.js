@@ -573,12 +573,17 @@ for (const b of document.querySelectorAll("[data-mode]")) b.onclick = async () =
 
 /* ---------- the CPU and the GPU side by side ---------- */
 
-let race = null, measuring = false, slow = 5;            // race: the measured times of both, and the image with all the frames
+let race = null, measuring = false, slow = 5, size = 256;    // race: the measured times of both, and the image with all the frames
+
+function lockComparison(locked) {
+  for (const b of [$("measure"), ...document.querySelectorAll("[data-size]")]) b.disabled = locked;
+}
 
 function resetComparison() {
   if (measuring) return;
   $("verdict").textContent = "אותם חתכים בדיוק מחושבים פעמיים: פעם על המעבד ופעם על כרטיס המסך.";
-  $("compareText").textContent = "כל צד ירוץ 3 פעמים כתוכנית נפרדת, אחד אחרי השני, כדי שלא יפריעו זה לזה. רק אחרי המדידה מוצגים שניהם יחד.";
+  $("compareText").textContent = "כל צד ירוץ 3 פעמים כתוכנית נפרדת, אחד אחרי השני, כדי שלא יפריעו זה לזה. רק אחרי המדידה מוצגים שניהם יחד."
+    + { 256: "", 512: " בגודל הזה המדידה לוקחת בערך חצי דקה עד דקה.", 1024: " בגודל הזה המדידה לוקחת בערך דקה, ונמדדים עד 100 מישורים מכל הקובץ." }[size];
   $("replay").hidden = $("speeds").hidden = $("noGpu").hidden = true;
   $("gpuName").textContent = ""; $("compareError").hidden = true;
   for (const side of ["cpu", "gpu"]) {
@@ -590,10 +595,10 @@ function resetComparison() {
 $("measure").onclick = async () => {
   if (measuring) return;
   stop(); resetComparison(); race = null;
-  measuring = true; $("measure").disabled = true;
+  measuring = true; lockComparison(true);
   $("compareProgress").hidden = false; $("compareProgress").value = 0;
   try {
-    let answer = await api(`compare/${state.object}`, "");
+    let answer = await api(`compare/${state.object}`, String(size));
     while (answer.state === "running") {
       $("compareProgress").value = answer.done / answer.total;
       $("compareText").textContent = `מודד את ${answer.device === "cpu" ? "המעבד" : "כרטיס המסך"}: הרצה ${answer.done + 1} מתוך ${answer.total}`;
@@ -611,19 +616,20 @@ $("measure").onclick = async () => {
     measuring = false; resetComparison();
     $("compareError").textContent = error.message; $("compareError").hidden = false;
   }
-  $("measure").disabled = false; $("compareProgress").hidden = true;
+  lockComparison(false); $("compareProgress").hidden = true;
 };
 
 /* Shows the last measurement if it is of this object, and otherwise an empty screen. */
 function showComparison() {
+  for (const b of document.querySelectorAll("[data-size]")) b.setAttribute("aria-pressed", +b.dataset.size === size);
   if (measuring) return;
-  if (race && race.volume === state.object) { describeRace(); playRace(); } else resetComparison();
+  if (race && race.volume === state.object && race.size === size) { describeRace(); playRace(); } else resetComparison();
 }
 
 function describeRace() {
   const { cpu, gpu } = race;
   const runs = (side) => `<bdi dir="ltr">${side.all_fps.join(", ")}</bdi>`;
-  $("compareText").innerHTML = `<bdi>${race.csv}</bdi>, ${cpu.times.length} פריימים בגודל 256×256. הזמן כולל חישוב, בהירות וכתיבת הסרטון. מוצגת ההרצה האמצעית.`
+  $("compareText").innerHTML = `<bdi>${race.csv}</bdi>, ${cpu.times.length} פריימים בגודל ${race.size}×${race.size}. הזמן כולל חישוב, בהירות וכתיבת הסרטון. מוצגת ההרצה האמצעית.`
     + ` פריימים בשנייה בכל ההרצות: במעבד ${runs(cpu)}` + (gpu ? `, בכרטיס המסך ${runs(gpu)}. לא כולל הכנה חד־פעמית של הכרטיס: ${gpu.setup.toFixed(1)} שניות.` : ".");
   $("gpuName").textContent = gpu ? gpu.device : "";
   $("noGpu").hidden = Boolean(gpu);
@@ -666,6 +672,13 @@ function showVerdict() {
 }
 
 $("replay").onclick = playRace;
+for (const b of document.querySelectorAll("[data-size]")) b.onclick = () => {
+  if (+b.dataset.size === size) return;
+  stop();
+  size = +b.dataset.size;
+  slow = size === 256 ? 5 : 1;                           // a large image takes long enough to be seen in real time
+  showComparison();
+};
 for (const b of document.querySelectorAll("[data-speed]")) b.onclick = () => { slow = +b.dataset.speed; playRace(); };
 
 let drag = null;

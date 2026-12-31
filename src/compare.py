@@ -20,29 +20,39 @@ from src.projector import create_projector
 
 ROOT = Path(__file__).resolve().parent.parent
 RUNS = 3                        # of each device. The middle one is shown
+MOST_PLANES = {256: None, 512: 300, 1024: 100}     # a large image takes long on the CPU, so fewer planes are enough
 SHEET_PIXELS = 24_000_000       # the largest size of the image that holds all the frames
 
 
-def run_once(nrrd, csv, device, video):
+def choose_planes(planes, size):
+    """All the planes, or some of them with equal steps from the first one to the last one."""
+    most = MOST_PLANES[size]
+    if most is None or len(planes) <= most:
+        return planes
+    return [planes[i] for i in np.linspace(0, len(planes) - 1, most).astype(int)]
+
+
+def run_once(nrrd, csv, device, size, video):
     """One measured run. times holds the second in which each frame was ready."""
     volume = DenseMatrix3D(VolumeLoader(nrrd).load())
-    planes = CSVPointLoader(csv).load_planes()
+    planes = choose_planes(CSVPointLoader(csv).load_planes(), size)
     start = time.perf_counter()
     projector = create_projector(volume, device)
     setup = time.perf_counter() - start
 
     times = []
-    volume.brightness_range                 # computed once, before the clock starts, as in create_video
-    start = time.perf_counter()
-    result = create_video(volume, planes, video, lambda done: times.append(time.perf_counter() - start), projector=projector)
+    result = create_video(volume, planes, video, lambda done: times.append(time.perf_counter()),
+                          resolution=size, projector=projector)
+    start = times[-1] - result["seconds"]           # the clock of the FPS starts after the video file is opened
+    times = [moment - start for moment in times]
     return {"device": projector.name, "fps": result["fps"], "seconds": result["seconds"], "setup": setup, "times": times}
 
 
-def run_program(nrrd, csv, device, folder):
+def run_program(nrrd, csv, device, size, folder):
     """Does run_once in a new program."""
     output = folder / f"compare_{device}.json"
     output.unlink(missing_ok=True)
-    command = [sys.executable, "-m", "src.compare", nrrd, csv, device, folder / f"compare_{device}.mp4", output]
+    command = [sys.executable, "-m", "src.compare", nrrd, csv, device, size, folder / f"compare_{device}.mp4", output]
     process = subprocess.run([str(part) for part in command], cwd=ROOT, capture_output=True, text=True, errors="replace")
     if process.returncode or not output.exists():
         lines = process.stderr.strip().splitlines()
@@ -55,7 +65,7 @@ def middle_run(runs):
     return {**chosen, "all_fps": [round(run["fps"]) for run in runs]}
 
 
-def compare(nrrd, csv, folder, on_step=lambda done, total, device: None):
+def compare(nrrd, csv, size, folder, on_step=lambda done, total, device: None):
     """Measures both devices in turns. Without a suitable GPU, gpu is None and problem says why."""
     runs, problem = {"cpu": [], "gpu": []}, ""
     for number in range(RUNS):
@@ -64,7 +74,7 @@ def compare(nrrd, csv, folder, on_step=lambda done, total, device: None):
                 continue
             on_step(2 * number + place, 2 * RUNS, device)
             try:
-                runs[device].append(run_program(nrrd, csv, device, folder))
+                runs[device].append(run_program(nrrd, csv, device, size, folder))
             except RuntimeError as error:
                 if device == "cpu":
                     raise
@@ -97,5 +107,5 @@ def make_sheet(video, count, output):
 
 
 if __name__ == "__main__":
-    *arguments, output_path = sys.argv[1:]
-    Path(output_path).write_text(json.dumps(run_once(*arguments)))
+    nrrd_path, csv_path, chosen_device, image_size, video_path, output_path = sys.argv[1:]
+    Path(output_path).write_text(json.dumps(run_once(nrrd_path, csv_path, chosen_device, int(image_size), video_path)))

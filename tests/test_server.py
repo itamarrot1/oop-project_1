@@ -16,6 +16,7 @@ import pytest
 
 from src.CSVPointLoader import CSVPointLoader
 from src.Projection import project_plane_to_2d
+from src.compare import choose_planes
 from src.pipeline import make_frame
 from src.projector import create_projector
 from src.server import load_volume, make_server
@@ -128,21 +129,35 @@ def wait_for_video(address, path="/api/video"):
     raise TimeoutError("The video was not created")
 
 
-def test_comparison_measures_every_frame(address, tmp_path):
+@pytest.mark.parametrize("size", [256, 512])
+def test_comparison_measures_every_frame(address, tmp_path, size):
     send(address, "/api/nrrd", small_nrrd(tmp_path))
     send(address, "/api/csv/custom", CSV)
-    send(address, "/api/compare/custom")
+    send(address, "/api/compare/custom", str(size).encode())
     with pytest.raises(urllib.error.HTTPError):           # two jobs together would spoil the measurement
         send(address, "/api/video/custom")
     result = wait_for_video(address, "/api/compare")
     assert result["state"] == "done", result
-    assert len(result["cpu"]["all_fps"]) == 3
+    assert result["size"] == size and len(result["cpu"]["all_fps"]) == 3
     for side in filter(None, (result["cpu"], result["gpu"])):
         assert len(side["times"]) == 3 and side["times"] == sorted(side["times"])
-        assert side["times"][-1] == pytest.approx(side["seconds"], abs=0.05)
+        assert side["times"][-1] == pytest.approx(side["seconds"], abs=0.001) and side["times"][0] > 0
     assert result["same_video"] if result["gpu"] else "GPU" in result["problem"]
     sheet = cv2.imdecode(np.frombuffer(get(address, "/api/compare.jpg?1"), np.uint8), cv2.IMREAD_GRAYSCALE)
     assert sheet.shape == (512, 512) and sheet[:256, :256].max() > 200
+
+
+def test_comparison_of_a_wrong_size(address):
+    with pytest.raises(urllib.error.HTTPError) as error:
+        send(address, "/api/compare/head", b"100000")
+    assert "256, 512, 1024" in json.load(error.value)["error"]
+
+
+def test_large_images_use_fewer_planes():
+    planes = list(range(280))
+    assert choose_planes(planes, 256) == planes
+    some = choose_planes(planes, 1024)
+    assert len(some) == 100 and (some[0], some[-1]) == (0, 279) and some == sorted(set(some))
 
 
 def read_frames(path):
