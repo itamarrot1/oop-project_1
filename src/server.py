@@ -23,7 +23,7 @@ from src.Plane import InvalidPlane, Plane
 from src.Projection import square_around_frame
 from src.VolumeLoader import VolumeLoader
 from src.build_volumes import prepare
-from src.compare import compare
+from src.compare import MOST_PLANES, compare
 from src.pipeline import create_video, make_error_frame, make_frame
 from src.projector import create_projector
 
@@ -151,20 +151,22 @@ def check_nothing_runs():
         raise ValueError("Another video or comparison is running now")
 
 
-def start_comparison(name):
+def start_comparison(name, size=256):
     """Measures the CPU and the GPU in the background, with the current files of the object."""
     check_name(name)
+    if size not in MOST_PLANES:
+        raise ValueError(f"The size must be one of {', '.join(map(str, MOST_PLANES))}")
     files = dict(FILES[name])
     if files["csv"] is None:
         raise ValueError("Choose a CSV file first")
     with lock:
         check_nothing_runs()
         comparison.clear()
-        comparison.update(state="running", volume=name, csv=files["csv_name"], done=0, total=1, device="cpu")
+        comparison.update(state="running", volume=name, size=size, csv=files["csv_name"], done=0, total=1, device="cpu")
 
     def run():
         try:
-            result = compare(files["nrrd"], files["csv"], WORK,
+            result = compare(files["nrrd"], files["csv"], size, WORK,
                              lambda done, total, device: comparison.update(done=done, total=total, device=device))
             comparison.update(result, state="done")
         except Exception as error:
@@ -207,7 +209,7 @@ class Handler(SimpleHTTPRequestHandler):
     POST /api/video/<volume>  "auto", "cpu" or "gpu" -> starts to create the video
     GET  /api/video           the progress, and the measurements at the end
     GET  /api/video.mp4       the video itself
-    POST /api/compare/<volume> starts to measure the CPU and the GPU
+    POST /api/compare/<volume> the size of the image, for example 256 -> starts to measure the CPU and the GPU
     GET  /api/compare         the progress, and the times of all the frames at the end
     GET  /api/compare.jpg     all the frames in one image
     """
@@ -247,7 +249,8 @@ class Handler(SimpleHTTPRequestHandler):
         if action == "video":
             return self.answer(start_video, name, self.rfile.read(length).decode() or "auto")
         if action == "compare":
-            return self.answer(start_comparison, name)
+            size = self.rfile.read(length).decode() or "256"
+            return self.answer(lambda: start_comparison(name, int(size)))
         self.send_json(404, {"error": "Unknown address"})
 
     def save_upload(self, length, suffix):
