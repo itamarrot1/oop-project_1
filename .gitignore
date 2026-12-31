@@ -5,3 +5,6 @@ __pycache__/
 # Ignore environment variables
 config.env
 
+
+# The environment with CuPy, for the GPU
+.venv-gpu/
