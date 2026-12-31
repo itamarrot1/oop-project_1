@@ -29,7 +29,7 @@ from src.projector import create_projector
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
-ALGORITHM = "צורה, בהירות ושגיאות מתוקנות"
+ALGORITHM = "Shape, brightness and errors fixed"
 MAX_UPLOAD = 2 ** 30
 
 # The files of each object. "custom" is added when the user opens a file.
