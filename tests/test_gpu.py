@@ -1,9 +1,11 @@
 """Checks that the GPU gives exactly the images of the CPU. Without a suitable GPU, these tests are skipped."""
 import sys
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
+from src import GpuProjection
 from src.CSVPointLoader import CSVPointLoader
 from src.DenseMatrix3D import DenseMatrix3D
 from src.Plane import Plane
@@ -55,6 +57,23 @@ def test_without_a_gpu_the_cpu_is_used(monkeypatch, capsys):
     assert np.array_equal(projector.project(Plane(SQUARE)), project_plane_to_2d(Plane(SQUARE), volume))
     with pytest.raises(RuntimeError, match="GPU"):
         create_projector(volume, "gpu")
+
+
+@pytest.mark.parametrize("driver, package, message", [
+    (None, "cupy-cuda11x", "no NVIDIA driver"),
+    ((11, 5), "cupy-cuda13x", "supports only CUDA 11.5"),
+    ((13, 0), "cupy-cuda13x", None),
+    ((13, 0), "cupy-cuda11x", None),
+])
+def test_package_must_fit_the_driver(monkeypatch, driver, package, message):
+    """A package that is too new for the driver crashes Python, so it must be found before it is used."""
+    monkeypatch.setattr(GpuProjection, "driver_cuda_version", lambda: driver)
+    installed = [SimpleNamespace(metadata={"Name": name}) for name in ("numpy", package)]
+    monkeypatch.setattr(GpuProjection.importlib.metadata, "distributions", lambda: installed)
+    if message is None:
+        return GpuProjection.check_driver()
+    with pytest.raises(ImportError, match=message):
+        GpuProjection.check_driver()
 
 
 def test_unknown_device():
