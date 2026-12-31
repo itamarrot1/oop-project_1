@@ -2,8 +2,11 @@
 
 This is the only file that knows about CuPy. The same code works with the CuPy package of any CUDA version.
 """
+import ctypes
+import importlib.metadata
 import importlib.util
 import os
+import re
 import warnings
 from pathlib import Path
 
@@ -27,11 +30,39 @@ PIXEL = """
 """
 
 
+def driver_cuda_version():
+    """The newest CUDA version that the NVIDIA driver supports, for example (11, 5). None without a driver."""
+    try:
+        driver = ctypes.WinDLL("nvcuda.dll") if os.name == "nt" else ctypes.CDLL("libcuda.so.1")
+    except OSError:
+        return None
+    version = ctypes.c_int()
+    if driver.cuDriverGetVersion(ctypes.byref(version)):
+        return None
+    return version.value // 1000, version.value % 1000 // 10
+
+
+def check_driver():
+    """
+    Raises an error if the installed CuPy package is too new for the driver.
+    Without this check, CuPy can crash the whole program, and then the CPU could not be used instead.
+    """
+    driver = driver_cuda_version()
+    if driver is None:
+        raise ImportError("There is no NVIDIA driver that works")
+    names = [package.metadata["Name"] or "" for package in importlib.metadata.distributions()]
+    needed = [int(match[1]) for name in names if (match := re.fullmatch(r"cupy-cuda(\d+)x", name))]
+    if needed and max(needed) > driver[0]:
+        raise ImportError(f"The package cupy-cuda{max(needed)}x is too new: the NVIDIA driver supports only "
+                          f"CUDA {driver[0]}.{driver[1]}. Update the driver, or install another package (step 4 in README.md)")
+
+
 def import_cupy():
-    """Imports CuPy, after making sure that Windows can find the files of its compiler."""
+    """Imports CuPy, after making sure that it fits the driver, and that Windows can find the files of its compiler."""
     package = importlib.util.find_spec("cupy")
     if package is None:
         raise ImportError("CuPy is not installed")
+    check_driver()
     if os.name == "nt":
         help_windows(Path(package.origin).parent.parent)
     with warnings.catch_warnings():
@@ -45,7 +76,6 @@ def help_windows(packages: Path):
     The compiler of NVIDIA cannot read a path with letters that are not English, for example in Hebrew.
     Windows has also a short English name for each folder, so CuPy is imported from there.
     """
-    import ctypes
     import sys
 
     def short(path):
@@ -55,7 +85,7 @@ def help_windows(packages: Path):
 
     if not str(packages).isascii():
         sys.path.insert(0, short(packages))
-    for folder in packages.glob("nvidia/*/bin"):
+    for folder in [*packages.glob("nvidia/*/bin"), *packages.glob("nvidia/*/bin/x86_64")]:     # CUDA 11 and 12, CUDA 13
         os.add_dll_directory(short(folder))
         os.environ["PATH"] = short(folder) + os.pathsep + os.environ["PATH"]
 
