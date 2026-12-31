@@ -1,142 +1,169 @@
 <!DOCTYPE html>
-<html lang="he" dir="rtl">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>מה יש בפנים?</title>
+<title>What's inside?</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
-  <h1>מה יש בפנים?</h1>
-  <div class="segment" id="modes" role="group" aria-label="מה עושים">
-    <button data-mode="free">חיתוך חופשי</button>
-    <button data-mode="files">מקבצים לסרטון</button>
-    <button data-mode="compare">מעבד מול כרטיס מסך</button>
+  <h1>What's inside?</h1>
+  <div class="tabs" id="modes" role="group" aria-label="What to do">
+    <button data-mode="free">Free cutting</button>
+    <button data-mode="files">Files to video</button>
+    <button data-mode="compare">CPU vs GPU</button>
   </div>
-  <div class="segment" id="objects" role="group" aria-label="מה חותכים">
-    <button data-object="head">ראש</button>
-    <button data-object="croissant">קרואסון</button>
-    <button data-object="cake">עוגה</button>
+  <div class="segment" id="objects" role="group" aria-label="What to cut">
+    <button data-object="head">Head</button>
+    <button data-object="croissant">Croissant</button>
+    <button data-object="cake">Cake</button>
     <button data-object="custom" id="custom" hidden></button>
   </div>
 </header>
 
 <main>
   <section id="compare" hidden>
-    <div class="race">
-      <figure class="cpu">
-        <figcaption>המעבד (CPU)</figcaption>
-        <div class="screen"><canvas id="cpuFrame" width="256" height="256" aria-label="החתך האחרון שהמעבד סיים"></canvas></div>
-        <div class="track" aria-hidden="true"><i id="cpuBar"></i></div>
-        <p class="count" id="cpuCount"></p>
-      </figure>
-      <figure class="gpu">
-        <figcaption>כרטיס המסך (GPU) <span id="gpuName"></span></figcaption>
-        <div class="screen"><canvas id="gpuFrame" width="256" height="256" aria-label="החתך האחרון שכרטיס המסך סיים"></canvas><p class="loading" id="noGpu" hidden></p></div>
-        <div class="track" aria-hidden="true"><i id="gpuBar"></i></div>
-        <p class="count" id="gpuCount"></p>
-      </figure>
-    </div>
-    <p class="story" id="verdict" aria-live="polite"></p>
-    <div class="group">
-      <div class="race-controls">
-        <div class="segment" id="sizes" role="group" aria-label="גודל התמונה">
+    <div class="lead">
+      <p class="verdict" id="verdict" aria-live="polite"></p>
+      <div class="ask">
+        <div class="segment" id="sizes" role="group" aria-label="Image size">
           <button data-size="256">256×256</button>
           <button data-size="512">512×512</button>
           <button data-size="1024">1024×1024</button>
         </div>
-        <button class="action primary" id="measure">מדוד עכשיו</button>
-        <button class="action" id="replay" hidden>הצג שוב</button>
-        <div class="segment" id="speeds" role="group" aria-label="מהירות ההצגה" hidden>
-          <button data-speed="1">זמן אמיתי</button>
-          <button data-speed="5">איטי פי 5</button>
-          <button data-speed="20">איטי פי 20</button>
-        </div>
+        <button class="primary" id="measure">Measure now</button>
       </div>
-      <progress id="compareProgress" max="1" value="0" hidden></progress>
-      <p class="explain" id="compareText"></p>
-      <p class="error" id="compareError" role="alert" hidden></p>
     </div>
+    <p class="error" id="compareError" role="alert" hidden></p>
+    <div class="sheet race">
+      <figure class="cpu">
+        <figcaption>CPU</figcaption>
+        <div class="screen"><canvas id="cpuFrame" width="256" height="256" aria-label="The last slice that the CPU finished"></canvas></div>
+      </figure>
+      <figure class="gpu">
+        <figcaption>GPU <bdi class="note" id="gpuName"></bdi></figcaption>
+        <div class="screen"><canvas id="gpuFrame" width="256" height="256" aria-label="The last slice that the GPU finished"></canvas><p class="loading" id="noGpu" hidden></p></div>
+      </figure>
+      <div class="lane cpu">
+        <p><span>CPU</span> <span class="count" id="cpuCount"></span></p>
+        <div class="track" aria-hidden="true"><i id="cpuBar"><canvas id="cpuStrip"></canvas></i></div>
+        <p class="finish" id="cpuFinish" hidden></p>
+      </div>
+      <div class="lane gpu">
+        <p><span>GPU</span> <span class="count" id="gpuCount"></span></p>
+        <div class="track" aria-hidden="true"><i id="gpuBar"><canvas id="gpuStrip"></canvas></i></div>
+        <p class="finish" id="gpuFinish" hidden></p>
+      </div>
+      <div class="loader" id="loader" hidden>
+        <progress id="compareProgress" max="1" value="0" aria-label="Progress of the measurement"></progress>
+        <i class="spinner" id="spinner" aria-hidden="true"></i>
+      </div>
+    </div>
+    <div class="replay">
+      <button id="replay" hidden>Play again</button>
+      <div class="segment" id="speeds" role="group" aria-label="Playback speed" hidden>
+        <button data-speed="1">Real time</button>
+        <button data-speed="5">5× slower</button>
+        <button data-speed="20">20× slower</button>
+      </div>
+    </div>
+    <p class="explain" id="compareText"></p>
   </section>
 
   <div class="device">
-    <p id="device" aria-live="polite">בודק על מה אפשר לחשב…</p>
-    <div class="segment" id="devices" role="group" aria-label="על מה לחשב" hidden>
-      <button data-device="auto">כרטיס מסך</button>
-      <button data-device="cpu">מעבד</button>
+    <p id="device" aria-live="polite">Checking what can be used…</p>
+    <div class="segment" id="devices" role="group" aria-label="Compute on" hidden>
+      <button data-device="auto">GPU</button>
+      <button data-device="cpu">CPU</button>
     </div>
   </div>
-  <section class="views">
+  <section class="sheet views">
     <figure>
-      <figcaption>הגוף והסכין</figcaption>
+      <figcaption>The object and the knife</figcaption>
       <div class="screen" id="bodyView">
         <canvas id="gl"></canvas>
-        <canvas id="overlay" aria-label="הגוף התלת־ממדי, חתוך לפי המסגרת"></canvas>
-        <p class="hint" id="hint">גרור כדי להסתכל מסביב</p>
-        <p class="loading" id="loading">טוען…</p>
+        <canvas id="overlay" aria-label="The 3D object, cut by the frame"></canvas>
+        <p class="hint" id="hint">Drag to look around</p>
+        <p class="loading" id="loading">Loading…</p>
       </div>
     </figure>
     <figure>
-      <figcaption>התמונה מקוד ה־Python <span id="source"></span></figcaption>
+      <figcaption>The image from the Python code <span class="note" id="source"></span></figcaption>
       <div class="screen">
-        <canvas id="slice" aria-label="התמונה הדו־ממדית של החתך"></canvas>
-        <p class="loading" id="problem" hidden>אין תמונה מהשרת. הרץ בתיקיית הפרויקט: python -m src.server</p>
+        <canvas id="slice" aria-label="The 2D image of the slice"></canvas>
+        <p class="loading" id="problem" hidden>No image from the server. Run this in the project folder: python -m src.server</p>
       </div>
     </figure>
+    <div class="lesson" id="lesson" hidden>
+      <ol id="stages">
+        <li><h3>Find the place</h3><p id="lessonSteps"></p><bdi dir="ltr" id="lessonPlace"></bdi></li>
+        <li><h3>Round to the closest voxel</h3><canvas id="lessonZoom" width="150" height="150" aria-label="The voxels around the place"></canvas><bdi dir="ltr" id="lessonVoxel"></bdi></li>
+        <li><h3>Check if it is inside</h3><p id="lessonFrame"></p><p id="lessonVolume"></p></li>
+        <li><h3>Copy the color</h3><i id="lessonColor"></i><p id="lessonValue"></p></li>
+      </ol>
+      <div class="player">
+        <button id="lessonPlay">Pause</button>
+        <button id="lessonNext">Next pixel</button>
+        <button id="lessonAgain">Start over</button>
+        <button id="lessonClose">Close</button>
+        <span id="lessonCount"></span>
+      </div>
+    </div>
+    <canvas id="beam" aria-hidden="true"></canvas>
   </section>
 
   <p class="story" id="story" aria-live="off"></p>
 
   <section class="controls" id="files" hidden>
     <div class="group">
-      <h2>הקבצים</h2>
-      <div class="file"><span>הגוף</span><bdi id="nrrdName"></bdi><button id="openNrrd">פתח nrrd</button></div>
-      <div class="file"><span>המישורים</span><bdi id="csvName"></bdi><button id="openCsv">פתח csv</button></div>
+      <h2>Files</h2>
+      <div class="file"><span>Volume</span><bdi id="nrrdName"></bdi><button id="openNrrd">Open nrrd</button></div>
+      <div class="file"><span>Planes</span><bdi id="csvName"></bdi><button id="openCsv">Open csv</button></div>
       <input type="file" id="nrrdFile" accept=".nrrd" hidden><input type="file" id="csvFile" accept=".csv" hidden>
-      <label class="slider"><span>מישור</span><input id="plane" type="range" min="0" max="0" step="1"><output id="planeOut"></output></label>
-      <button class="action" id="browse">עבור על המישורים</button>
+      <label class="slider"><span>Plane</span><input id="plane" type="range" min="0" max="0" step="1"><output id="planeOut"></output></label>
+      <button class="action" id="browse">Go through the planes</button>
       <p class="error" id="fileError" role="alert" hidden></p>
     </div>
     <div class="group">
-      <h2>הסרטון והמהירות</h2>
+      <h2>Video and speed</h2>
       <p class="explain" id="videoText"></p>
       <progress id="progress" max="1" value="0" hidden></progress>
       <div id="result" hidden>
-        <p class="fps"><b id="fps"></b> פריימים בשנייה</p>
+        <p class="fps"><b id="fps"></b> frames per second</p>
         <p class="explain" id="summary"></p>
         <div class="parts" id="parts" aria-hidden="true"><i></i><i></i><i></i></div>
         <ul class="legend" id="legend"></ul>
       </div>
-      <button class="action primary" id="createVideo">צור סרטון</button>
-      <a class="action button" id="download" href="/api/video.mp4" hidden>הורד mp4</a>
+      <button class="action primary" id="createVideo">Create video</button>
+      <a class="action button" id="download" href="/api/video.mp4" hidden>Download mp4</a>
     </div>
   </section>
 
   <section class="controls" id="free">
     <div class="group">
-      <h2>הסכין</h2>
-      <div class="presets" id="presets" role="group" aria-label="כיוון החתך">
-        <button data-turn="90" data-tilt="0">מהצד</button>
-        <button data-turn="0" data-tilt="0">מלפנים</button>
-        <button data-turn="0" data-tilt="90">מלמעלה</button>
-        <button data-turn="40" data-tilt="35">באלכסון</button>
+      <h2>The knife</h2>
+      <div class="presets" id="presets" role="group" aria-label="Direction of the cut">
+        <button data-turn="90" data-tilt="0">Side</button>
+        <button data-turn="0" data-tilt="0">Front</button>
+        <button data-turn="0" data-tilt="90">Top</button>
+        <button data-turn="40" data-tilt="35">Diagonal</button>
       </div>
-      <label class="slider"><span>עומק</span><input id="depth" type="range" min="0" max="1" step="0.002"><output id="depthOut"></output></label>
-      <label class="slider"><span>סיבוב</span><input id="turn" type="range" min="-180" max="180"><output id="turnOut"></output></label>
-      <label class="slider"><span>הטיה</span><input id="tilt" type="range" min="-90" max="90"><output id="tiltOut"></output></label>
-      <button class="action" id="play">פרוס מקצה לקצה</button>
+      <label class="slider"><span>Depth</span><input id="depth" type="range" min="0" max="1" step="0.002"><output id="depthOut"></output></label>
+      <label class="slider"><span>Turn</span><input id="turn" type="range" min="-180" max="180"><output id="turnOut"></output></label>
+      <label class="slider"><span>Tilt</span><input id="tilt" type="range" min="-90" max="90"><output id="tiltOut"></output></label>
+      <button class="action" id="play">Slice from end to end</button>
     </div>
     <div class="group">
-      <h2>המסגרת והתמונה</h2>
-      <div class="segment" id="shapes" role="group" aria-label="צורת המסגרת">
-        <button data-shape="square">ריבוע</button>
-        <button data-shape="trapezoid">טרפז</button>
-        <button data-shape="triangle">משולש</button>
+      <h2>The frame and the image</h2>
+      <div class="segment" id="shapes" role="group" aria-label="Shape of the frame">
+        <button data-shape="square">Square</button>
+        <button data-shape="trapezoid">Trapezoid</button>
+        <button data-shape="triangle">Triangle</button>
       </div>
-      <p class="explain">הקוד בונה את התמונה שורה אחר שורה. לכל פיקסל הוא מחשב מקום בגוף, ולוקח משם את הצבע.</p>
-      <label class="slider"><span>שורה</span><input id="row" type="range" min="0" max="1" step="0.004"><output id="rowOut"></output></label>
-      <button class="action primary" id="scan">הצג איך היא נבנית</button>
+      <p class="explain">For each pixel of the image, the code finds a place in the object, and takes the color from there.</p>
+      <label class="slider"><span>Row</span><input id="row" type="range" min="0" max="1" step="0.004"><output id="rowOut"></output></label>
+      <button class="action primary" id="scan">Show how it is built</button>
     </div>
   </section>
 </main>

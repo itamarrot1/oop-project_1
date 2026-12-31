@@ -17,10 +17,10 @@ const LEFT = "#2f7fe0", RIGHT = "#e8782a", PIXEL = "#ff4fa0", ROW = "#ffe14d";
 const FOV = Math.tan(14 * RAD);
 
 const OBJECTS = {
-  head: { name: "הראש", color: [0.93, 0.78, 0.68], iso: 0.16 },
-  croissant: { name: "הקרואסון", color: [0.95, 0.68, 0.34], iso: 0.3 },
-  cake: { name: "העוגה", color: [0.80, 0.58, 0.42], iso: 0.25 },
-  custom: { name: "הגוף", color: [0.80, 0.82, 0.80], iso: 0.2 },
+  head: { name: "the head", color: [0.55, 0.78, 0.92], iso: 0.16, glass: 1 },
+  croissant: { name: "the croissant", color: [0.95, 0.68, 0.34], iso: 0.3 },
+  cake: { name: "the cake", color: [0.80, 0.58, 0.42], iso: 0.25 },
+  custom: { name: "the object", color: [0.80, 0.82, 0.80], iso: 0.2 },
 };
 const SHAPES = { square: { top: 1, size: 1 }, trapezoid: { top: 0.5, size: 1.2 }, triangle: { top: 0, size: 1.35 } };
 
@@ -138,7 +138,7 @@ function showSlice(asked, answer, image) {
   ctx.drawImage(image, 0, 0);
   const origin = fromFile(answer.origin);
   const arrow = (v) => add(fromFile(add(answer.origin, v)), origin, -1);
-  slice = { frame: asked, canvas, pixels: ctx.getImageData(0, 0, image.width, image.height).data, origin, right: arrow(answer.right), down: arrow(answer.down) };
+  slice = { file: answer, frame: asked, canvas, pixels: ctx.getImageData(0, 0, image.width, image.height).data, origin, right: arrow(answer.right), down: arrow(answer.down) };
   $("problem").hidden = true;
   $("source").innerHTML = `${answer.algorithm}, <bdi dir="ltr">${answer.milliseconds.toFixed(1)} ms</bdi>`;
 }
@@ -146,7 +146,7 @@ function showSlice(asked, answer, image) {
 /* The line that says where the code runs now. It shows what the server really used, and not what was asked for. */
 function showDevice(name) {
   const cpu = name === "CPU", noGpu = cpu && state.device === "auto";
-  const line = `רץ עכשיו על: <b>${cpu ? "המעבד (CPU)" : `כרטיס המסך (GPU), <bdi>${name}</bdi>`}</b>${noGpu ? ". לא נמצא כרטיס מסך שאפשר להשתמש בו." : ""}`;
+  const line = `Running on: <b>${cpu ? "CPU" : `GPU, <bdi>${name}</bdi>`}</b>${noGpu ? ". No GPU that can be used was found." : ""}`;
   if ($("device").dataset.line === line) return;
   $("device").dataset.line = $("device").innerHTML = line;
   $("device").className = cpu ? "cpu" : "gpu";
@@ -181,13 +181,13 @@ const FRAGMENT = `#version 300 es
 precision highp float; precision highp sampler3D;
 uniform sampler3D volume;
 uniform vec3 size, mid, eye, camF, camR, camU, normal, tint, corners[4];
-uniform vec2 screen; uniform float iso, offset;
+uniform vec2 screen; uniform float iso, offset, glass;             // glass: 1 for a head like an x-ray, without a real face
 out vec4 color;
 float at(vec3 p) { return texture(volume, (mid - p.zyx + .5) / size).r; }
 void main() {
   vec2 uv = (gl_FragCoord.xy * 2. - screen) / min(screen.x, screen.y) * ${FOV.toFixed(6)};
   vec3 ray = normalize(camF + camR * uv.x + camU * uv.y);
-  color = vec4(.055, .082, .075, 1.);
+  color = vec4(.047, .078, .133, 1.);              // the color of the sheet in style.css
   vec3 lo = (mid - size + .5).zyx, hi = (mid + .5).zyx;
   vec3 ta = (lo - eye) / ray, tb = (hi - eye) / ray, tn = min(ta, tb), tf = max(ta, tb);
   float t = max(max(tn.x, tn.y), max(tn.z, 0.)), end = min(tf.x, min(tf.y, tf.z));
@@ -211,10 +211,18 @@ void main() {
     float a = t - 1.1, b = t;
     for (int k = 0; k < 5; k++) { float m = (a + b) * .5; if (at(eye + ray * m) < iso) a = m; else b = m; }
     vec3 p = eye + ray * b, g = vec3(0.);
-    for (int k = 0; k < 3; k++) { vec3 d = vec3(0.); d[k] = 1.8; g[k] = at(p - d) - at(p + d); }
+    if (glass > 0.) {                                // only the outer shape, from far around, so that the face is soft
+      for (int k = 0; k < 26; k++) {
+        int m = k < 13 ? k : k + 1;
+        vec3 d = normalize(vec3(m % 3, m / 3 % 3, m / 9) - 1.);
+        for (float r = 4.; r < 17.; r += 4.) g -= d * min(at(p + d * r), iso);
+      }
+    } else for (int k = 0; k < 3; k++) { vec3 d = vec3(0.); d[k] = 1.8; g[k] = at(p - d) - at(p + d); }
     vec3 n = normalize(g + 1e-5);
     float light = max(dot(n, normalize(camU * .7 - camR * .5 - camF)), 0.);
-    color.rgb = tint * (.16 + .84 * light) + pow(light, 24.) * .10;
+    vec3 solid = tint * (.16 + .84 * light) + pow(light, 24.) * .10;
+    float rim = pow(1. - abs(dot(n, ray)), 1.6);
+    color.rgb = mix(solid, color.rgb + tint * (.10 + .14 * light + .75 * rim), glass);
     return;
   }
 }`;
@@ -234,7 +242,7 @@ function setupGL() {
   }
   gl.linkProgram(program);
   gl.useProgram(program);
-  for (const n of ["size", "mid", "eye", "camF", "camR", "camU", "normal", "corners", "tint", "screen", "offset", "iso"])
+  for (const n of ["size", "mid", "eye", "camF", "camR", "camU", "normal", "corners", "tint", "screen", "offset", "iso", "glass"])
     uniforms[n] = gl.getUniformLocation(program, n);
 }
 
@@ -268,6 +276,7 @@ function drawBody(cam, frame) {
   gl.uniform2f(uniforms.screen, canvas.width, canvas.height);
   gl.uniform1f(uniforms.offset, frame.offset);
   gl.uniform1f(uniforms.iso, o.iso);
+  gl.uniform1f(uniforms.glass, o.glass || 0);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 
@@ -318,42 +327,51 @@ function render() {
   const over = $("overlay"), s1 = fit(over), c1 = over.getContext("2d");
   c1.clearRect(0, 0, over.width, over.height);
   const zoom = Math.min(over.width, over.height) / 2 / FOV;
-  if (frame) drawFrame(c1, s1, frame, (p) => {
+  const inBody = (p) => {
     const v = add(p, cam.eye, -1), z = dot(v, cam.forward);
     return [over.width / 2 + dot(v, cam.right) / z * zoom, over.height / 2 - dot(v, cam.up) / z * zoom];
-  });
+  };
+  if (frame) drawFrame(c1, s1, frame, inBody);
+  if (lesson) {
+    lesson.pixel = describePixel(lesson.index);
+    drawLesson(c1, s1, (u, v) => inBody(pointAt(u, v)), false);
+  }
 
   const canvas = $("slice"), s2 = fit(canvas), c2 = canvas.getContext("2d");
   c2.clearRect(0, 0, canvas.width, canvas.height);
   if (slice) {
     const L = sliceLayout(), rows = Math.max(1, Math.round(state.built * slice.canvas.height));
     c2.imageSmoothingQuality = "high";
-    c2.drawImage(slice.canvas, 0, 0, slice.canvas.width, rows, L.x, L.y, L.w, rows / slice.canvas.height * L.h);
+    if (lesson) drawLessonImage(c2, s2, L);
+    else c2.drawImage(slice.canvas, 0, 0, slice.canvas.width, rows, L.x, L.y, L.w, rows / slice.canvas.height * L.h);
     c2.save();                                       // a part of the frame may be outside the image
     c2.beginPath(); c2.rect(L.x - 8 * s2, L.y - 8 * s2, L.w + 16 * s2, L.h + 16 * s2); c2.clip();
     if (slice.frame) drawFrame(c2, s2, slice.frame, (p) => { const [u, v] = placeOf(p); return [L.x + u * L.w, L.y + v * L.h]; });
     c2.restore();
+    drawBeam(inBody, L);
   }
+  if (lesson) showLesson();
   tellStory();
 }
 function refresh() { if (!dirty) { dirty = true; requestAnimationFrame(render); } }
 
 function tellStory() {
   const name = OBJECTS[state.object].name, h = state.hover, story = $("story");
+  if (lesson) { story.textContent = lessonStory(); return; }
   if (!frame) {
     const bad = state.planes[state.plane];
-    story.textContent = bad ? `שורה ${bad.line} בקובץ ה־csv היא לא מישור תקין, ולכן פריים ${state.plane + 1} בסרטון הוא פריים שגיאה. שאר המישורים ממשיכים כרגיל.` : "בחר קובץ csv עם המישורים של הגוף הזה.";
+    story.textContent = bad ? `Line ${bad.line} of the csv file is not a valid plane, so frame ${state.plane + 1} of the video is an error frame. The other planes continue as usual.` : "Choose a csv file with the planes of this object.";
     return;
   }
   if (h) {
     const voxel = toFile(h.point).map(Math.round).join(", ");
-    story.innerHTML = `<i class="swatch" style="background:rgb(${h.value},${h.value},${h.value})"></i><span>הנקודה הוורודה היא אותו מקום בשתי התמונות. בקובץ היא נמצאת ב־<bdi dir="ltr">(${voxel})</bdi>, וזה הצבע שלה.</span>`;
+    story.innerHTML = `<i class="swatch" style="background:rgb(${h.value},${h.value},${h.value})"></i><span>The pink point is the same place in both views. In the file it is at <bdi>(${voxel})</bdi>, and this is its color.</span>`;
   } else if (state.built < 1) {
-    story.textContent = "הקו הצהוב הוא השורה שנבנית עכשיו. בתלת־ממד רואים מאיפה בגוף היא נלקחת.";
+    story.textContent = "The yellow line is the row that is built now. The 3D view shows where in the object it comes from.";
   } else if (state.mode === "files") {
-    story.textContent = `כל שורה בקובץ ה־csv היא מישור אחד, וכל מישור הוא פריים בסרטון. זה מישור ${state.plane + 1} מתוך ${state.planes.length}.`;
+    story.textContent = `Each line of the csv file is one plane, and each plane is one frame of the video. This is plane ${state.plane + 1} of ${state.planes.length}.`;
   } else {
-    story.textContent = `המסגרת היא הסכין. הסרנו את החלק של ${name} שלפניה, וכל מה שבתוך המסגרת הופך לתמונה.`;
+    story.textContent = `The frame is the knife. The part of ${name} in front of it is removed, and everything inside the frame becomes the image.`;
   }
 }
 
@@ -406,11 +424,11 @@ function showPlane(index) {
   sync(); refresh();
 }
 
-function stop() { cancelAnimationFrame(animation); animation = 0; $("play").textContent = "פרוס מקצה לקצה"; $("browse").textContent = "עבור על המישורים"; $("scan").textContent = "הצג איך היא נבנית"; }
+function stop() { closeLesson(); cancelAnimationFrame(animation); animation = 0; $("play").textContent = "Slice from end to end"; $("browse").textContent = "Go through the planes"; }
 
 function animate(ms, step, button) {
   stop();
-  if (button) button.textContent = "עצור";
+  if (button) button.textContent = "Stop";
   const start = performance.now();
   const tick = (now) => {
     const t = clamp((now - start) / ms, 0, 1);
@@ -436,7 +454,7 @@ async function choose(name) {
   stop();
   state.object = name;
   $("loading").hidden = false;
-  $("loading").textContent = "טוען…";
+  $("loading").textContent = "Loading…";
   for (const b of document.querySelectorAll("[data-object]")) b.setAttribute("aria-pressed", b.dataset.object === name);
   try {
     const loaded = await loadVolume(name);
@@ -448,7 +466,7 @@ async function choose(name) {
     $("loading").hidden = true;
   } catch (error) {
     console.error(error);
-    $("loading").textContent = "הגוף לא נטען. ודא שהשרת רץ: python -m src.server";
+    $("loading").textContent = "The object did not load. Make sure that the server runs: python -m src.server";
   }
 }
 
@@ -459,15 +477,247 @@ for (const id of ["depth", "turn", "tilt"]) $(id).oninput = (e) => { if (vol) { 
 $("row").oninput = (e) => { if (vol) { stop(); state.built = +e.target.value; state.hover = null; sync(); refresh(); } };
 $("play").onclick = () => {
   if (!vol) return;
-  if ($("play").textContent === "עצור") return stop();
+  if ($("play").textContent === "Stop") return stop();
   state.built = 1;
   animate(7000, (t) => cut({ depth: t < 0.96 ? 1 - t / 0.96 * 0.94 : 0.06 }), $("play"));
 };
-$("scan").onclick = () => {
+
+/* ---------- how the image is built, pixel by pixel ---------- */
+
+/* The same steps as project_plane_to_2d in src/Projection.py, on a grid of 16×16 pixels.
+   255 / 15 is a whole number, so each of these pixels is also a pixel of the real image, and has its real color. */
+const GRID = 16, PIXELS = GRID * GRID, MIDDLE_GRID = 52;
+let lesson = null, lessonFrame = 0;
+
+/* Like np.rint: a half goes to the even number. */
+const rint = (n) => { const r = Math.round(n); return Math.abs(n % 1) === 0.5 && r % 2 ? r - 1 : r; };
+const inPlace = (numbers, digits) => `(${numbers.map((n) => n.toFixed(digits)).join(", ")})`;
+
+function brightnessAt(row, column, grid = GRID) {
+  const { width, height } = slice.canvas;
+  return slice.pixels[4 * (Math.round(row / (grid - 1) * (height - 1)) * width + Math.round(column / (grid - 1) * (width - 1)))];
+}
+
+/* Everything that the algorithm finds for one pixel. */
+function describePixel(index) {
+  const row = Math.floor(index / GRID), column = index % GRID, u = column / (GRID - 1), v = row / (GRID - 1);
+  const place = add(add(slice.file.origin, slice.file.down, v), slice.file.right, u), voxel = place.map(rint);
+  const [a1, a2, b, c] = ["a1", "a2", "b", "c"].map((name) => placeOf(slice.frame[name]));
+  const t = (v - a1[1]) / (b[1] - a1[1]), side = (p, q) => p[0] + (q[0] - p[0]) * t, tiny = 1e-6;
+  const inFrame = t >= -tiny && t <= 1 + tiny && u >= side(a1, b) - tiny && u <= side(a2, c) + tiny;
+  const inVolume = voxel.every((n, i) => n >= 0 && n < vol.size[i] * vol.ratio[i]);
+  return { row, column, u, v, place, voxel, inFrame, inVolume, value: brightnessAt(row, column) };
+}
+
+async function startLesson() {
   if (!vol) return;
-  if ($("scan").textContent === "עצור") return stop();
-  animate(5000, (t) => { state.built = t; state.hover = null; sync(); refresh(); }, $("scan"));
+  stop();
+  while (asking) await new Promise((resolve) => setTimeout(resolve, 30));      // the image of the last change
+  if (!slice || !slice.frame || state.mode !== "free") return;
+  state.built = 1; state.hover = null;
+  // the first pixel and the first one with a color are shown slowly
+  let bright = 1;
+  while (bright < PIXELS - 1 && brightnessAt(Math.floor(bright / GRID), bright % GRID) < 60) bright++;
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  lesson = { phase: still ? "pixels" : "square", t: 0, index: still ? bright : 0, bright, seen: new Uint8Array(PIXELS), playing: true, single: still, resume: null, last: performance.now() };
+  $("lesson").hidden = false;
+  sync();
+  document.querySelector(".views").scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
+  runLesson();
+}
+
+/* One loop at a time, also when it is stopped and continued quickly. */
+function runLesson() { cancelAnimationFrame(lessonFrame); lessonFrame = requestAnimationFrame(lessonTick); }
+
+function closeLesson() {
+  if (!lesson) return;
+  lesson = null;
+  $("lesson").hidden = true;
+  refresh();
+}
+
+function pixelTime() {
+  const { index, bright, single } = lesson;
+  if (single) return 2400;
+  if (index === 0 || index === bright) return 5200;
+  return index > bright && index <= bright + 3 ? 1300 : 28;
+}
+
+function lessonTick(now) {
+  if (!lesson) return;
+  let left = Math.min(now - lesson.last, 100);
+  lesson.last = now;
+  while (lesson.playing && left > 0) {
+    const time = { square: 3600, grid: 4200, pixels: pixelTime(), more: 5000 }[lesson.phase], used = Math.min(left, (1 - lesson.t) * time);
+    left -= used;
+    lesson.t = left > 0 || used === 0 ? 1 : lesson.t + used / time;
+    if (lesson.t < 1) break;
+    if (lesson.phase === "pixels") lesson.seen[lesson.index] = 1;
+    if (lesson.single) { lesson.single = lesson.playing = false; } else nextPart();
+  }
+  refresh();
+  if (lesson.playing) runLesson();
+}
+
+function nextPart() {
+  if (lesson.phase === "pixels") {
+    lesson.index = lesson.resume ?? lesson.index + 1;                  // after a chosen pixel, back to the one it interrupted
+    lesson.resume = null;
+    if (lesson.index >= PIXELS) { lesson.index = PIXELS - 1; lesson.phase = "more"; }
+  } else lesson.phase = { square: "grid", grid: "pixels", more: "done" }[lesson.phase];
+  lesson.t = 0;
+  if (lesson.phase === "done") lesson.playing = false;
+}
+
+function playLesson(change = {}) {
+  const waiting = !lesson.playing;
+  Object.assign(lesson, change, { playing: true });
+  if (waiting) { lesson.last = performance.now(); runLesson(); }
+}
+
+$("scan").onclick = startLesson;
+$("lessonAgain").onclick = startLesson;
+$("lessonClose").onclick = closeLesson;
+$("lessonPlay").onclick = () => { if (lesson.playing) { lesson.playing = false; refresh(); } else playLesson({ single: false }); };
+$("lessonNext").onclick = () => {
+  if (lesson.phase !== "pixels") Object.assign(lesson, { phase: "pixels", index: 0, t: 0 });
+  else { lesson.seen[lesson.index] = 1; nextPart(); }
+  if (lesson.phase === "pixels") playLesson({ single: true }); else playLesson();
 };
+
+function choosePixel(u, v) {
+  const at = (n) => clamp(Math.floor(n * GRID), 0, GRID - 1), done = lesson.phase === "more" || lesson.phase === "done";
+  if (done) lesson.seen.fill(1);
+  const resume = lesson.resume ?? (done ? PIXELS : lesson.phase === "pixels" ? lesson.index : 0);
+  playLesson({ phase: "pixels", index: at(v) * GRID + at(u), t: 0, single: true, resume });
+}
+
+/* How many of the four steps of a pixel are shown now. A quick pixel shows all of them. */
+const stageNow = () => pixelTime() < 100 ? 4 : Math.min(4, 1 + Math.floor(lesson.t * 4));
+
+function drawArrow(ctx, scale, from, to, color) {
+  const angle = Math.atan2(to[1] - from[1], to[0] - from[0]), head = 9 * scale;
+  ctx.strokeStyle = ctx.fillStyle = color; ctx.lineWidth = 3 * scale; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(...from); ctx.lineTo(...to); ctx.stroke();
+  if (Math.hypot(to[0] - from[0], to[1] - from[1]) < head) return;
+  ctx.beginPath(); ctx.moveTo(...to);
+  for (const turn of [2.6, -2.6]) ctx.lineTo(to[0] + head * Math.cos(angle + turn), to[1] + head * Math.sin(angle + turn));
+  ctx.fill();
+}
+
+/* In both views: the square and its two directions, then the grid, then the way to the current pixel.
+   In the body the lines meet at the places of the pixels, and in the image they are the borders of the pixels. */
+function drawLesson(ctx, scale, place, borders) {
+  const { phase, t } = lesson, ease = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+  if (phase === "more" || phase === "done") return;
+  const line = (p, q) => { ctx.beginPath(); ctx.moveTo(...place(...p)); ctx.lineTo(...place(...q)); ctx.stroke(); };
+  ctx.strokeStyle = "#ffffff70"; ctx.lineWidth = scale;
+  const rows = phase === "square" ? 0 : phase === "grid" ? ease(t * 2.2) : 1, columns = phase === "square" ? 0 : phase === "grid" ? ease(t * 2.2 - 1.1) : 1;
+  const count = borders ? GRID : GRID - 1;
+  for (let k = 0; k <= count; k++) {
+    if (rows) line([0, k / count * rows], [1, k / count * rows]);
+    if (columns) line([k / count * columns, 0], [k / count * columns, 1]);
+  }
+  if (phase !== "pixels") {
+    const right = phase === "square" ? ease(t * 3 - 0.3) : 1, down = phase === "square" ? ease(t * 3 - 1.4) : 1;
+    if (right) drawArrow(ctx, scale, place(0, 0), place(right, 0), ROW);
+    if (down) drawArrow(ctx, scale, place(0, 0), place(0, down), ROW);
+    const [x, y] = place(0, 0);
+    ctx.beginPath(); ctx.arc(x, y, 5 * scale, 0, 7); ctx.fillStyle = "#fff"; ctx.fill();
+    return;
+  }
+  const pixel = lesson.pixel, slow = pixelTime() > 100, walk = slow ? ease(t * 7) : 1, walk2 = slow ? ease(t * 7 - 0.8) : 1;
+  const half = borders ? 0.5 / GRID : 0, u = borders ? pixel.column / GRID + half : pixel.u, v = borders ? pixel.row / GRID + half : pixel.v;
+  drawArrow(ctx, scale, place(half, half), place(half, half + (v - half) * walk), ROW);
+  if (walk2) drawArrow(ctx, scale, place(half, v), place(half + (u - half) * walk2, v), ROW);
+}
+
+function drawLessonImage(ctx, scale, L) {
+  const { phase, t } = lesson;
+  ctx.fillStyle = "#000"; ctx.fillRect(L.x, L.y, L.w, L.h);
+  if (phase === "done" || (phase === "more" && t > 0.6)) return ctx.drawImage(slice.canvas, L.x, L.y, L.w, L.h);
+  const grid = phase === "more" && t > 0.25 ? MIDDLE_GRID : GRID, x = (k) => Math.round(L.x + k / grid * L.w), y = (k) => Math.round(L.y + k / grid * L.h);
+  for (let row = 0; row < grid; row++) for (let column = 0; column < grid; column++) {
+    if (phase !== "more" && !lesson.seen[row * grid + column]) continue;
+    const value = brightnessAt(row, column, grid);
+    ctx.fillStyle = `rgb(${value},${value},${value})`;
+    ctx.fillRect(x(column), y(row), x(column + 1) - x(column), y(row + 1) - y(row));
+  }
+  drawLesson(ctx, scale, (u, v) => [L.x + u * L.w, L.y + v * L.h], true);
+  if (phase !== "pixels") return;
+  const { row, column } = lesson.pixel;
+  ctx.strokeStyle = PIXEL; ctx.lineWidth = 3 * scale;
+  ctx.strokeRect(x(column), y(row), x(column + 1) - x(column), y(row + 1) - y(row));
+}
+
+/* The color moves from its place in the body to its pixel in the image, above both views. */
+function drawBeam(bodyPlace, L) {
+  const canvas = $("beam"), scale = fit(canvas), ctx = canvas.getContext("2d"), base = canvas.getBoundingClientRect();
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (!lesson || lesson.phase !== "pixels") return;
+  const { u, v, row, column, value } = lesson.pixel, stage = stageNow();
+  const inside = (view, [x, y]) => { const box = view.getBoundingClientRect(); return [x + (box.left - base.left) * scale, y + (box.top - base.top) * scale]; };
+  const from = inside($("overlay"), bodyPlace(pointAt(u, v))), to = inside($("slice"), [L.x + (column + 0.5) / GRID * L.w, L.y + (row + 0.5) / GRID * L.h]);
+  ctx.beginPath(); ctx.arc(...from, 6 * scale, 0, 7); ctx.fillStyle = PIXEL; ctx.fill();
+  ctx.strokeStyle = "#fff"; ctx.lineWidth = 2 * scale; ctx.stroke();
+  if (stage < 4) return;
+  const t = pixelTime() < 100 || !lesson.playing ? 1 : clamp((lesson.t - 0.75) * 5, 0, 1), k = t * t * (3 - 2 * t), size = 22 * scale;
+  ctx.setLineDash([2 * scale, 6 * scale]); ctx.strokeStyle = PIXEL;
+  ctx.beginPath(); ctx.moveTo(...from); ctx.lineTo(...to); ctx.stroke(); ctx.setLineDash([]);
+  if (t === 1) return;
+  const x = from[0] + (to[0] - from[0]) * k, y = from[1] + (to[1] - from[1]) * k;
+  ctx.fillStyle = `rgb(${value},${value},${value})`; ctx.fillRect(x - size / 2, y - size / 2, size, size);
+  ctx.strokeRect(x - size / 2, y - size / 2, size, size);
+}
+
+/* The voxels around the place, on the two axes that the image follows most. The colors around come from the 3D model. */
+function drawZoom({ place, voxel, value, inVolume }, chosen) {
+  const canvas = $("lessonZoom"), ctx = canvas.getContext("2d"), cells = 5, w = canvas.width / cells;
+  const normal = cross(slice.file.right, slice.file.down).map(Math.abs), skip = normal.indexOf(Math.max(...normal));
+  const [across, along] = [2, 1, 0].filter((axis) => axis !== skip);
+  ctx.fillStyle = "#0c1422"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  for (let j = 0; j < cells; j++) for (let i = 0; i < cells; i++) {
+    const near = [...voxel];
+    near[across] += i - 2; near[along] += j - 2;
+    const p = near.map((n, axis) => Math.round((n - (vol.ratio[axis] - 1) / 2) / vol.ratio[axis]));
+    if (p.some((n, axis) => n < 0 || n >= vol.size[axis])) continue;
+    const shade = i === 2 && j === 2 && inVolume && lesson.pixel.inFrame ? value : vol.data[p[0] + vol.size[0] * (p[1] + vol.size[1] * p[2])];
+    ctx.fillStyle = `rgb(${shade},${shade},${shade})`;
+    ctx.fillRect(i * w + 1, j * w + 1, w - 2, w - 2);
+  }
+  if (chosen) { ctx.strokeStyle = PIXEL; ctx.lineWidth = 5; ctx.strokeRect(2 * w, 2 * w, w, w); }
+  ctx.beginPath(); ctx.arc((2.5 + place[across] - voxel[across]) * w, (2.5 + place[along] - voxel[along]) * w, 6, 0, 7);
+  ctx.fillStyle = ROW; ctx.fill(); ctx.strokeStyle = "#000"; ctx.lineWidth = 2; ctx.stroke();
+}
+
+function showLesson() {
+  const { phase, playing, pixel } = lesson, on = phase === "pixels", stage = on ? stageNow() : 0;
+  $("lessonPlay").textContent = playing ? "Pause" : "Continue"; $("lessonPlay").disabled = phase === "done";
+  $("lessonNext").disabled = phase === "more" || phase === "done";
+  $("lessonCount").textContent = on ? `Pixel ${lesson.index + 1} of ${PIXELS}` : "";
+  $("stages").className = on ? "" : "idle";
+  [...$("stages").children].forEach((item, i) => { item.className = i < stage ? "on" : ""; });
+  if (!on) return;
+  const { row, column, place, voxel, inFrame, inVolume, value } = pixel, visible = inFrame && inVolume;
+  $("lessonSteps").textContent = `The corner, then ${row} down and ${column} to the right`;
+  $("lessonPlace").textContent = inPlace(place, 1);
+  $("lessonVoxel").textContent = inPlace(voxel, 0);
+  drawZoom(pixel, stage > 1);
+  $("lessonFrame").textContent = inFrame ? "✓ Inside the frame" : "✗ Outside the frame";
+  $("lessonVolume").textContent = inVolume ? "✓ Inside the volume" : "✗ Outside the volume";
+  $("lessonColor").style.background = `rgb(${value},${value},${value})`;
+  $("lessonValue").textContent = visible ? `Brightness ${value} of 255` : "Stays black";
+}
+
+function lessonStory() {
+  return {
+    square: "First, find the square around the frame: one corner, one direction to the right and one direction down.",
+    grid: "Lay a grid on it. Each point of the grid is one pixel of the image. Here there are only 16×16 points, so that you can see them. The code uses 256×256.",
+    pixels: "Every pixel takes the same four steps. Click any pixel in the image to see where it comes from.",
+    more: "Exactly the same steps, with more points: 52×52, and then 256×256.",
+    done: "This is the full image. We went pixel by pixel to understand it, but NumPy and the GPU compute all the pixels together, without a loop.",
+  }[lesson.phase];
+}
 
 /* ---------- from files to a video ---------- */
 
@@ -487,7 +737,7 @@ function usePlanes({ name, planes }) {
   const reach = Math.max(vol.size2, ...planes.flatMap((plane) => plane.points || []).map((p) => 1.37 * Math.hypot(...fromFile(p))));
   state.reach = Math.min(reach, 2.2 * vol.size2);        // one camera distance for the whole video
   $("nrrdName").textContent = state.object === "custom" ? $("custom").textContent : { head: "MRHead_1.nrrd", croissant: "croissant.nrrd", cake: "biscuit_cake.nrrd" }[state.object];
-  $("csvName").textContent = name || "לא נבחר קובץ";
+  $("csvName").textContent = name || "No file chosen";
   if (!creating) { $("result").hidden = $("download").hidden = true; describeVideo(); }
   showPlane(0);
 }
@@ -495,7 +745,7 @@ function usePlanes({ name, planes }) {
 function describeVideo() {
   const n = state.planes.length;
   $("videoText").hidden = false;
-  $("videoText").textContent = n ? `הקוד יחשב ${n} פריימים, יכתוב אותם לקובץ mp4 וימדוד כמה זמן זה לקח.` : "קודם צריך קובץ csv.";
+  $("videoText").textContent = n ? `The code will compute ${n} frames, write them to an mp4 file and measure how long it took.` : "A csv file is needed first.";
 }
 
 async function openFile(input, action) {
@@ -510,7 +760,7 @@ async function openFile(input, action) {
 $("openNrrd").onclick = () => $("nrrdFile").click();
 $("openCsv").onclick = () => $("csvFile").click();
 $("nrrdFile").onchange = (e) => openFile(e.target, async (file) => {
-  $("loading").textContent = "קורא את הקובץ ומכין תצוגה…"; $("loading").hidden = false;
+  $("loading").textContent = "Reading the file and preparing the view…"; $("loading").hidden = false;
   volumes.custom = await api("nrrd", file);
   $("custom").textContent = file.name; $("custom").hidden = false;
   await choose("custom");
@@ -519,7 +769,7 @@ $("csvFile").onchange = (e) => openFile(e.target, async (file) => usePlanes(awai
 
 $("plane").oninput = (e) => { stop(); showPlane(+e.target.value); };
 $("browse").onclick = () => {
-  if ($("browse").textContent === "עצור") return stop();
+  if ($("browse").textContent === "Stop") return stop();
   const last = state.planes.length - 1;
   animate(last / 30 * 1000, (t) => showPlane(Math.round(t * last)), $("browse"));
 };
@@ -533,7 +783,7 @@ $("createVideo").onclick = async () => {
     let video = await api(`video/${state.object}`, state.device);
     while (video.state === "running") {
       $("progress").value = video.done / video.total;
-      $("videoText").textContent = `פריים ${video.done} מתוך ${video.total}`;
+      $("videoText").textContent = `Frame ${video.done} of ${video.total}`;
       await new Promise((resolve) => setTimeout(resolve, 250));
       video = await api("video");
     }
@@ -545,10 +795,10 @@ $("createVideo").onclick = async () => {
 };
 
 function showResult(video) {
-  const parts = [["חישוב החתכים", video.projection], ["נרמול", video.normalization], ["כתיבת הסרטון", video.writing]];
+  const parts = [["Computing the slices", video.projection], ["Brightness", video.normalization], ["Writing the video", video.writing]];
   $("videoText").hidden = true; $("result").hidden = $("download").hidden = false;
   $("fps").textContent = Math.round(video.fps);
-  $("summary").textContent = `${video.frames} פריימים ב־${video.seconds.toFixed(2)} שניות, על ${video.device === "CPU" ? "המעבד" : "כרטיס המסך"}. במטלה: חובה 30, רצוי 100.` + (video.blank ? ` ${video.blank} פריימים יצאו שחורים, כי המישור שלהם לא פוגע בגוף.` : "") + (video.errors ? ` פריימי שגיאה, של מישורים לא תקינים: ${video.errors}.` : "");
+  $("summary").textContent = `${video.frames} frames in ${video.seconds.toFixed(2)} seconds, on the ${video.device === "CPU" ? "CPU" : "GPU"}. The assignment requires 30, and 100 is desired.` + (video.blank ? ` Black frames, because their plane misses the object: ${video.blank}.` : "") + (video.errors ? ` Error frames, of planes that are not valid: ${video.errors}.` : "");
   [...$("parts").children].forEach((bar, i) => { bar.style.flexGrow = parts[i][1]; });
   $("legend").innerHTML = parts.map(([name, time]) => `<li>${name}: ${Math.round(time / video.seconds * 100)}%</li>`).join("");
 }
@@ -581,14 +831,14 @@ function lockComparison(locked) {
 
 function resetComparison() {
   if (measuring) return;
-  $("verdict").textContent = "אותם חתכים בדיוק מחושבים פעמיים: פעם על המעבד ופעם על כרטיס המסך.";
-  $("compareText").textContent = "כל צד ירוץ 3 פעמים כתוכנית נפרדת, אחד אחרי השני, כדי שלא יפריעו זה לזה. רק אחרי המדידה מוצגים שניהם יחד."
-    + { 256: "", 512: " בגודל הזה המדידה לוקחת בערך חצי דקה עד דקה.", 1024: " בגודל הזה המדידה לוקחת בערך דקה, ונמדדים עד 100 מישורים מכל הקובץ." }[size];
+  $("verdict").textContent = "Exactly the same slices are computed twice: once on the CPU and once on the GPU.";
+  $("compareText").textContent = "Each side runs 3 times as a separate program, one after the other, so that they do not disturb each other. They are shown together only after the measurement."
+    + { 256: "", 512: " At this size the measurement takes about half a minute to a minute.", 1024: " At this size the measurement takes about a minute, and uses up to 100 planes from the whole file." }[size];
   $("replay").hidden = $("speeds").hidden = $("noGpu").hidden = true;
   $("gpuName").textContent = ""; $("compareError").hidden = true;
   for (const side of ["cpu", "gpu"]) {
     $(side + "Frame").getContext("2d").clearRect(0, 0, 256, 256);
-    $(side + "Bar").style.width = 0; $(side + "Count").textContent = "";
+    $(side + "Bar").style.width = 0; $(side + "Count").textContent = ""; $(side + "Finish").hidden = true;
   }
 }
 
@@ -596,12 +846,13 @@ $("measure").onclick = async () => {
   if (measuring) return;
   stop(); resetComparison(); race = null;
   measuring = true; lockComparison(true);
-  $("compareProgress").hidden = false; $("compareProgress").value = 0;
+  $("loader").hidden = false; $("compareProgress").value = 0;
   try {
     let answer = await api(`compare/${state.object}`, String(size));
     while (answer.state === "running") {
       $("compareProgress").value = answer.done / answer.total;
-      $("compareText").textContent = `מודד את ${answer.device === "cpu" ? "המעבד" : "כרטיס המסך"}: הרצה ${answer.done + 1} מתוך ${answer.total}`;
+      const line = `Measuring the ${answer.device === "cpu" ? "CPU" : "GPU"}: run ${answer.done + 1} of ${answer.total}`;
+      if ($("verdict").textContent !== line) $("verdict").textContent = line;
       await new Promise((resolve) => setTimeout(resolve, 250));
       answer = await api("compare");
     }
@@ -609,14 +860,14 @@ $("measure").onclick = async () => {
     const image = new Image();
     image.src = "/api/compare.jpg?" + Date.now();
     await image.decode();
-    measuring = false;
+    measuring = false; $("loader").hidden = true;
     race = { ...answer, image };
     if (state.mode === "compare") showComparison();
   } catch (error) {
     measuring = false; resetComparison();
     $("compareError").textContent = error.message; $("compareError").hidden = false;
   }
-  lockComparison(false); $("compareProgress").hidden = true;
+  lockComparison(false); $("loader").hidden = true;
 };
 
 /* Shows the last measurement if it is of this object, and otherwise an empty screen. */
@@ -629,11 +880,11 @@ function showComparison() {
 function describeRace() {
   const { cpu, gpu } = race;
   const runs = (side) => `<bdi dir="ltr">${side.all_fps.join(", ")}</bdi>`;
-  $("compareText").innerHTML = `<bdi>${race.csv}</bdi>, ${cpu.times.length} פריימים בגודל ${race.size}×${race.size}. הזמן כולל חישוב, בהירות וכתיבת הסרטון. מוצגת ההרצה האמצעית.`
-    + ` פריימים בשנייה בכל ההרצות: במעבד ${runs(cpu)}` + (gpu ? `, בכרטיס המסך ${runs(gpu)}. לא כולל הכנה חד־פעמית של הכרטיס: ${gpu.setup.toFixed(1)} שניות.` : ".");
+  $("compareText").innerHTML = `<bdi>${race.csv}</bdi>, ${cpu.times.length} frames of ${race.size}×${race.size}. The time includes computing, brightness and writing the video. The middle run is shown.`
+    + ` Frames per second in all the runs: CPU ${runs(cpu)}` + (gpu ? `; GPU ${runs(gpu)}. Not included: preparing the GPU once, ${gpu.setup.toFixed(1)} seconds.` : ".");
   $("gpuName").textContent = gpu ? gpu.device : "";
   $("noGpu").hidden = Boolean(gpu);
-  $("noGpu").textContent = gpu ? "" : "לא נמצא כרטיס מסך שאפשר להשתמש בו, ולכן נמדד רק המעבד.";
+  $("noGpu").textContent = gpu ? "" : "No GPU that can be used was found, so only the CPU was measured.";
   $("replay").hidden = $("speeds").hidden = false;
 }
 
@@ -644,6 +895,38 @@ function readyAt(times, second) {
   return low;
 }
 
+/* The strip of a side: slices from the whole video, in order. The bar uncovers it from the left to the right. */
+function drawStrips() {
+  if (!race || state.mode !== "compare") return;
+  const { columns, size } = race.sheet, scale = window.devicePixelRatio || 1;
+  for (const side of ["cpu", "gpu"]) {
+    if (!race[side]) continue;
+    const canvas = $(side + "Strip"), { clientWidth, clientHeight } = canvas.closest(".track"), n = race[side].times.length;
+    canvas.style.width = clientWidth + "px";
+    canvas.width = Math.round(clientWidth * scale); canvas.height = Math.round(clientHeight * scale);
+    const ctx = canvas.getContext("2d"), count = Math.max(1, Math.round(clientWidth / clientHeight)), wide = canvas.width / count;
+    ctx.imageSmoothingQuality = "high";
+    for (let k = 0; k < count; k++) {
+      const i = Math.floor((k + 0.5) / count * n);
+      ctx.drawImage(race.image, (i % columns) * size, Math.floor(i / columns) * size, size, size, k * wide, 0, wide - scale, canvas.height);
+    }
+  }
+}
+
+/* The photo finish: when one side is done, a line stays where the other side was at that moment. */
+function showFinish(second) {
+  if (!race.gpu) return;
+  const end = (side) => race[side].times.at(-1), first = end("gpu") <= end("cpu") ? "gpu" : "cpu", other = first === "gpu" ? "cpu" : "gpu";
+  const { times } = race[other], done = readyAt(times, end(first)), place = done / times.length, mark = $(other + "Finish");
+  $(first + "Finish").hidden = true;
+  mark.hidden = false;                               // it takes its place from the start, so that nothing jumps
+  mark.style.visibility = second < end(first) ? "hidden" : "visible";
+  mark.style.setProperty("--place", place * 100 + "%");
+  mark.classList.toggle("late", place > 0.5);
+  const text = other === "cpu" ? `When the GPU finished, the CPU was here: ${done} of ${times.length}` : `When the CPU finished, the GPU was here: ${done} of ${times.length}`;
+  if (mark.textContent !== text) mark.textContent = text;
+}
+
 function showRace(second) {
   const { columns, size } = race.sheet;
   for (const side of ["cpu", "gpu"]) {
@@ -652,23 +935,25 @@ function showRace(second) {
     if (done) ctx.drawImage(race.image, ((done - 1) % columns) * size, Math.floor((done - 1) / columns) * size, size, size, 0, 0, 256, 256);
     else ctx.clearRect(0, 0, 256, 256);
     $(side + "Bar").style.width = done / n * 100 + "%";
-    $(side + "Count").innerHTML = done === n ? `<b>סיים ב־${times[n - 1].toFixed(2)} שניות</b>, ${Math.round(fps)} פריימים בשנייה`
-      : `${done} מתוך ${n} חתכים, ${second.toFixed(2)} שניות`;
+    $(side + "Count").innerHTML = done === n ? `<b>Finished in ${times[n - 1].toFixed(2)} seconds</b>, ${Math.round(fps)} frames per second`
+      : `${done} of ${n} slices, ${second.toFixed(2)} seconds`;
   }
+  showFinish(second);
 }
 
 function playRace() {
   if (!race) return;
   for (const b of document.querySelectorAll("[data-speed]")) b.setAttribute("aria-pressed", +b.dataset.speed === slow);
+  drawStrips();
   const last = Math.max(...["cpu", "gpu"].map((side) => race[side] ? race[side].times.at(-1) : 0));
-  $("verdict").textContent = slow === 1 ? "מוצג בזמן אמיתי." : `הילוך איטי פי ${slow}. השניות שמופיעות הן השניות האמיתיות.`;
+  $("verdict").textContent = slow === 1 ? "Shown in real time." : `Shown ${slow}× slower. The seconds on the screen are the real ones.`;
   animate(last * slow * 1000, (t) => { showRace(t * last); if (t === 1) showVerdict(); });
 }
 
 function showVerdict() {
-  if (!race.gpu) { $("verdict").textContent = `המעבד מגיע ל־${Math.round(race.cpu.fps)} פריימים בשנייה.`; return; }
+  if (!race.gpu) { $("verdict").textContent = `The CPU reaches ${Math.round(race.cpu.fps)} frames per second.`; return; }
   const ratio = race.cpu.seconds / race.gpu.seconds;
-  $("verdict").innerHTML = `<b>${ratio >= 1 ? "כרטיס המסך" : "המעבד"} היה מהיר פי ${Math.max(ratio, 1 / ratio).toFixed(1)}.</b> ${race.same_video ? "שני הסרטונים זהים לגמרי." : "שימו לב: הסרטונים לא זהים."}`;
+  $("verdict").innerHTML = `<b>The ${ratio >= 1 ? "GPU" : "CPU"} was ${Math.max(ratio, 1 / ratio).toFixed(1)}× faster.</b> ${race.same_video ? "The two videos are identical." : "Note: the videos are not identical."}`;
 }
 
 $("replay").onclick = playRace;
@@ -696,6 +981,10 @@ $("slice").onpointermove = $("slice").onpointerdown = (e) => {
   if (!slice || !slice.frame || animation) return;
   const scale = window.devicePixelRatio || 1, L = sliceLayout(), { width, height } = slice.canvas;
   const u = (e.offsetX * scale - L.x) / L.w, v = (e.offsetY * scale - L.y) / L.h;
+  if (lesson) {
+    if (e.type === "pointerdown" && u >= 0 && u <= 1 && v >= 0 && v <= 1) choosePixel(u, v);
+    return;
+  }
   state.hover = null;
   if (u >= 0 && u <= 1 && v >= 0 && v <= state.built) {
     const pixel = Math.round(v * (height - 1)) * width + Math.round(u * (width - 1));
@@ -705,6 +994,7 @@ $("slice").onpointermove = $("slice").onpointerdown = (e) => {
 };
 $("slice").onpointerleave = () => { state.hover = null; refresh(); };
 new ResizeObserver(refresh).observe($("bodyView"));
+new ResizeObserver(drawStrips).observe($("cpuStrip").closest(".track"));
 
-if (gl) setupGL(); else $("hint").textContent = "הדפדפן לא תומך בתצוגה תלת־ממדית. החתך עדיין עובד.";
+if (gl) setupGL(); else $("hint").textContent = "This browser does not support the 3D view. The slice still works.";
 choose("head");
