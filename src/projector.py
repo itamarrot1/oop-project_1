@@ -10,10 +10,10 @@ class CpuProjector:
 
     def __init__(self, volume: DenseMatrix3D):
         self.name = "CPU"
-        self.volume = volume
+        self.volume_on_cpu = volume
 
     def project(self, plane, resolution=256):
-        return project_plane_to_2d(plane, self.volume, resolution)
+        return project_plane_to_2d(plane, self.volume_on_cpu, resolution)
 
 
 def create_projector(volume: DenseMatrix3D, device: str = "auto"):

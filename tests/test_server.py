@@ -17,6 +17,7 @@ import pytest
 from src.CSVPointLoader import CSVPointLoader
 from src.Projection import project_plane_to_2d
 from src.pipeline import make_frame
+from src.projector import create_projector
 from src.server import load_volume, make_server
 
 
@@ -45,12 +46,23 @@ def test_image_is_the_image_of_the_projection(address, row):
     assert np.array_equal(cv2.imdecode(png, cv2.IMREAD_GRAYSCALE), expected)
 
 
+@pytest.mark.parametrize("device", ["auto", "cpu"])
+def test_answer_says_where_it_was_computed(address, device):
+    volume = load_volume("head")
+    points = [[60, 60, 60], [60, 160, 60], [160, 60, 60]]
+    answer = post(address, {"volume": "head", "points": points, "device": device})
+    assert answer["device"] == create_projector(volume, device).name
+    if device == "cpu":
+        assert answer["device"] == "CPU"
+
+
 @pytest.mark.parametrize("content", [
+    {"volume": "head", "points": [[0, 0, 0], [0, 9, 0], [9, 0, 0]], "device": "tpu"},
     {"volume": "../secret", "points": [[0, 0, 0], [0, 9, 0], [9, 0, 0]]},
     {"volume": "head", "points": [[0, 0, 0], [0, 9, 0]]},
     {"volume": "head", "points": [[0, 0, 0], [0, 9, 0], [9, 0, "a"]]},
     {"volume": "head"},
-], ids=["volume", "two points", "not a number", "no points"])
+], ids=["device", "volume", "two points", "not a number", "no points"])
 def test_bad_request_gets_an_error(address, content):
     with pytest.raises(urllib.error.HTTPError) as error:
         post(address, content)
