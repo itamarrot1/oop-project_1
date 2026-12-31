@@ -1,0 +1,403 @@
+{
+  "version": "v4",
+  "devices": {
+    "cpu": "Intel64 Family 6 Model 142 Stepping 9, GenuineIntel",
+    "gpu": "NVIDIA GeForce 940MX"
+  },
+  "system": "Windows-10-10.0.19045-SP0",
+  "python": "3.12.3",
+  "numpy": "2.1.1",
+  "opencv": "5.0.0",
+  "objects": {
+    "head": {
+      "volume": [
+        256,
+        256,
+        130
+      ],
+      "cpu": {
+        "setup_seconds": 0.0,
+        "full": {
+          "resolution": 256,
+          "frames": 280,
+          "blank": 0,
+          "runs": 5,
+          "fps": 130.4,
+          "fps_min": 127.5,
+          "fps_max": 132.5,
+          "ms_per_frame": {
+            "projection": 6.89,
+            "normalization": 0.16,
+            "writing": 0.61
+          }
+        },
+        "scaling": [
+          {
+            "resolution": 256,
+            "frames": 30,
+            "blank": 0,
+            "runs": 3,
+            "fps": 129.2,
+            "fps_min": 127.6,
+            "fps_max": 131.9,
+            "ms_per_frame": {
+              "projection": 6.9,
+              "normalization": 0.16,
+              "writing": 0.68
+            }
+          },
+          {
+            "resolution": 512,
+            "frames": 30,
+            "blank": 0,
+            "runs": 3,
+            "fps": 33.6,
+            "fps_min": 33.0,
+            "fps_max": 35.1,
+            "ms_per_frame": {
+              "projection": 26.71,
+              "normalization": 0.66,
+              "writing": 2.41
+            }
+          },
+          {
+            "resolution": 1024,
+            "frames": 30,
+            "blank": 0,
+            "runs": 3,
+            "fps": 8.8,
+            "fps_min": 8.6,
+            "fps_max": 9.1,
+            "ms_per_frame": {
+              "projection": 102.18,
+              "normalization": 2.5,
+              "writing": 8.88
+            }
+          }
+        ]
+      },
+      "gpu": {
+        "setup_seconds": 1.49,
+        "full": {
+          "resolution": 256,
+          "frames": 280,
+          "blank": 0,
+          "runs": 5,
+          "fps": 554.0,
+          "fps_min": 547.4,
+          "fps_max": 558.9,
+          "ms_per_frame": {
+            "projection": 1.09,
+            "normalization": 0.14,
+            "writing": 0.57
+          }
+        },
+        "scaling": [
+          {
+            "resolution": 256,
+            "frames": 30,
+            "blank": 0,
+            "runs": 3,
+            "fps": 529.7,
+            "fps_min": 520.4,
+            "fps_max": 546.9,
+            "ms_per_frame": {
+              "projection": 1.12,
+              "normalization": 0.13,
+              "writing": 0.64
+            }
+          },
+          {
+            "resolution": 512,
+            "frames": 30,
+            "blank": 0,
+            "runs": 3,
+            "fps": 220.1,
+            "fps_min": 212.6,
+            "fps_max": 223.1,
+            "ms_per_frame": {
+              "projection": 1.66,
+              "normalization": 0.44,
+              "writing": 2.44
+            }
+          },
+          {
+            "resolution": 1024,
+            "frames": 30,
+            "blank": 0,
+            "runs": 3,
+            "fps": 69.5,
+            "fps_min": 69.5,
+            "fps_max": 69.9,
+            "ms_per_frame": {
+              "projection": 3.56,
+              "normalization": 2.34,
+              "writing": 8.48
+            }
+          }
+        ]
+      },
+      "same_videos": true
+    },
+    "croissant": {
+      "volume": [
+        500,
+        500,
+        500
+      ],
+      "cpu": {
+        "setup_seconds": 0.0,
+        "full": {
+          "resolution": 256,
+          "frames": 100,
+          "blank": 0,
+          "runs": 5,
+          "fps": 138.0,
+          "fps_min": 137.0,
+          "fps_max": 141.2,
+          "ms_per_frame": {
+            "projection": 6.54,
+            "normalization": 0.18,
+            "writing": 0.52
+          }
+        },
+        "scaling": [
+          {
+            "resolution": 256,
+            "frames": 30,
+            "blank": 0,
+            "runs": 3,
+            "fps": 141.0,
+            "fps_min": 138.1,
+            "fps_max": 148.5,
+            "ms_per_frame": {
+              "projection": 6.37,
+              "normalization": 0.18,
+              "writing": 0.55
+            }
+          },
+          {
+            "resolution": 512,
+            "frames": 30,
+            "blank": 0,
+            "runs": 3,
+            "fps": 37.8,
+            "fps_min": 37.2,
+            "fps_max": 38.3,
+            "ms_per_frame": {
+              "projection": 23.8,
+              "normalization": 0.65,
+              "writing": 2.01
+            }
+          },
+          {
+            "resolution": 1024,
+            "frames": 30,
+            "blank": 0,
+            "runs": 3,
+            "fps": 10.2,
+            "fps_min": 10.2,
+            "fps_max": 10.2,
+            "ms_per_frame": {
+              "projection": 88.01,
+              "normalization": 2.32,
+              "writing": 7.42
+            }
+          }
+        ]
+      },
+      "gpu": {
+        "setup_seconds": 2.31,
+        "full": {
+          "resolution": 256,
+          "frames": 100,
+          "blank": 0,
+          "runs": 5,
+          "fps": 625.4,
+          "fps_min": 496.4,
+          "fps_max": 630.4,
+          "ms_per_frame": {
+            "projection": 0.98,
+            "normalization": 0.14,
+            "writing": 0.48
+          }
+        },
+        "scaling": [
+          {
+            "resolution": 256,
+            "frames": 30,
+            "blank": 0,
+            "runs": 3,
+            "fps": 603.3,
+            "fps_min": 395.4,
+            "fps_max": 619.2,
+            "ms_per_frame": {
+              "projection": 1.02,
+              "normalization": 0.13,
+              "writing": 0.5
+            }
+          },
+          {
+            "resolution": 512,
+            "frames": 30,
+            "blank": 0,
+            "runs": 3,
+            "fps": 255.8,
+            "fps_min": 247.4,
+            "fps_max": 261.8,
+            "ms_per_frame": {
+              "projection": 1.51,
+              "normalization": 0.46,
+              "writing": 1.93
+            }
+          },
+          {
+            "resolution": 1024,
+            "frames": 30,
+            "blank": 0,
+            "runs": 3,
+            "fps": 81.0,
+            "fps_min": 80.5,
+            "fps_max": 81.7,
+            "ms_per_frame": {
+              "projection": 2.81,
+              "normalization": 2.31,
+              "writing": 7.22
+            }
+          }
+        ]
+      },
+      "same_videos": true
+    },
+    "cake": {
+      "volume": [
+        256,
+        256,
+        130
+      ],
+      "cpu": {
+        "setup_seconds": 0.0,
+        "full": {
+          "resolution": 256,
+          "frames": 120,
+          "blank": 0,
+          "runs": 5,
+          "fps": 124.2,
+          "fps_min": 123.3,
+          "fps_max": 125.2,
+          "ms_per_frame": {
+            "projection": 7.28,
+            "normalization": 0.21,
+            "writing": 0.55
+          }
+        },
+        "scaling": [
+          {
+            "resolution": 256,
+            "frames": 30,
+            "blank": 0,
+            "runs": 3,
+            "fps": 125.4,
+            "fps_min": 120.7,
+            "fps_max": 132.1,
+            "ms_per_frame": {
+              "projection": 7.2,
+              "normalization": 0.19,
+              "writing": 0.58
+            }
+          },
+          {
+            "resolution": 512,
+            "frames": 30,
+            "blank": 0,
+            "runs": 3,
+            "fps": 35.4,
+            "fps_min": 34.9,
+            "fps_max": 35.4,
+            "ms_per_frame": {
+              "projection": 25.39,
+              "normalization": 0.72,
+              "writing": 2.14
+            }
+          },
+          {
+            "resolution": 1024,
+            "frames": 30,
+            "blank": 0,
+            "runs": 3,
+            "fps": 9.4,
+            "fps_min": 8.9,
+            "fps_max": 9.4,
+            "ms_per_frame": {
+              "projection": 96.73,
+              "normalization": 2.54,
+              "writing": 7.62
+            }
+          }
+        ]
+      },
+      "gpu": {
+        "setup_seconds": 1.28,
+        "full": {
+          "resolution": 256,
+          "frames": 120,
+          "blank": 0,
+          "runs": 5,
+          "fps": 581.8,
+          "fps_min": 499.8,
+          "fps_max": 620.4,
+          "ms_per_frame": {
+            "projection": 1.07,
+            "normalization": 0.13,
+            "writing": 0.51
+          }
+        },
+        "scaling": [
+          {
+            "resolution": 256,
+            "frames": 30,
+            "blank": 0,
+            "runs": 3,
+            "fps": 554.7,
+            "fps_min": 466.3,
+            "fps_max": 593.3,
+            "ms_per_frame": {
+              "projection": 1.12,
+              "normalization": 0.14,
+              "writing": 0.54
+            }
+          },
+          {
+            "resolution": 512,
+            "frames": 30,
+            "blank": 0,
+            "runs": 3,
+            "fps": 235.7,
+            "fps_min": 156.1,
+            "fps_max": 244.9,
+            "ms_per_frame": {
+              "projection": 1.66,
+              "normalization": 0.46,
+              "writing": 2.12
+            }
+          },
+          {
+            "resolution": 1024,
+            "frames": 30,
+            "blank": 0,
+            "runs": 3,
+            "fps": 73.0,
+            "fps_min": 53.9,
+            "fps_max": 74.2,
+            "ms_per_frame": {
+              "projection": 3.58,
+              "normalization": 2.43,
+              "writing": 7.7
+            }
+          }
+        ]
+      },
+      "same_videos": true
+    }
+  }
+}

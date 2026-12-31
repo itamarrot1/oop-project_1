@@ -10,6 +10,7 @@ Every version has a section with the same four parts: **speed**, **correctness**
 | [v1](#v1-the-submitted-version) | 3 Nov 2026 | CPU | 139 FPS | 139 FPS | 136 FPS | 8 FPS | squares only | no |
 | [v2](#v2-the-true-shape) | 27 Dec 2026 | CPU | 125 FPS | 137 FPS | 136 FPS | 10 FPS | **yes** | no |
 | [v3](#v3-steady-brightness-and-error-frames) | 28 Dec 2026 | CPU | 136 FPS | 158 FPS | 140 FPS | 10 FPS | yes | **yes** |
+| [v4](#v4-the-gpu) | 31 Dec 2026 | **GPU** | **554 FPS** | **625 FPS** | **582 FPS** | **81 FPS** | yes | yes |
 
 The first three speeds are for the whole CSV file at 256 x 256. The versions were measured at different times, so small differences between them are noise. Each chapter compares its version to the previous one directly.
 
@@ -24,6 +25,7 @@ The script is the same for all versions, so the numbers can be compared:
 - **FPS** is the number of frames divided by the total time: computing the slices, normalizing them and writing the video. This is also how `Ex0.py` measures. Loading the files is not included.
 - Each result is the **median** of 5 runs of the whole CSV file. The range is the slowest and the fastest run.
 - To compare image sizes, 30 planes from the whole file are run 3 times at each size.
+- From v4, the CPU and the GPU take turns, and each turn is a separate program. The time of the GPU includes copying the image back.
 - All the numbers are saved in `docs/<version>/measurements.json`.
 
 **The computer:** laptop with an Intel Core i7-7500U (2 cores), 8 GB of memory, NVIDIA GeForce 940MX (4 GB), Windows 10, connected to power. Python 3.12.3, NumPy 2.1.1, OpenCV 5.0.0.
@@ -35,6 +37,84 @@ The script is the same for all versions, so the numbers can be compared:
 | Head (`MRHead_1.nrrd`) | 256 x 256 x 130 | 16 bit | 280: 220 squares, 60 triangles |
 | Croissant (`croissant.nrrd`) | 500 x 500 x 500 | 8 bit | 100 triangles |
 | Cake (`biscuit_cake.nrrd`) | 256 x 256 x 130 | 16 bit | 120 squares |
+
+---
+
+## v4: the GPU
+
+The slices are computed on the graphics card. The images are exactly the same as in v3, and the program is **4 to 8 times faster**.
+
+In the table below, "CPU" is the code of v3, measured again on the same day as the GPU. Both do the same work: they compute the slices, convert them to 0 to 255 and write the video.
+
+### Speed
+
+The whole CSV file, at 256 x 256:
+
+| Object | Frames | CPU | GPU | The GPU is faster by |
+|---|---|---|---|---|
+| Head | 280 | 130 FPS (128 to 133) | **554 FPS** (547 to 559) | **4.2 times** |
+| Croissant | 100 | 138 FPS (137 to 141) | **625 FPS** (496 to 630) | **4.5 times** |
+| Cake | 120 | 124 FPS (123 to 125) | **582 FPS** (500 to 620) | **4.7 times** |
+
+![The CPU and the GPU at the same moment](v4/images/cpu_vs_gpu.png)
+
+This is one moment from the [comparison video](v4/videos/cpu_vs_gpu.mp4), which shows both sides 5 times slower than they really were. Its times are from another run, so they are a little different from the table.
+
+The larger the image, the larger the advantage of the GPU:
+
+| Object | 512 x 512: CPU | GPU | | 1024 x 1024: CPU | GPU | |
+|---|---|---|---|---|---|---|
+| Head | 34 FPS | 220 FPS | **6.5 times** | 9 FPS | 70 FPS | **7.9 times** |
+| Croissant | 38 FPS | 256 FPS | **6.8 times** | 10 FPS | 81 FPS | **7.9 times** |
+| Cake | 35 FPS | 236 FPS | **6.7 times** | 9 FPS | 73 FPS | **7.8 times** |
+
+The croissant has 500 x 500 x 500 voxels, like the volume in the assignment. The assignment requires 30 FPS and hopes for 100. The CPU does not reach 30 FPS at 1024 x 1024, and the GPU reaches 81.
+
+**Only the slice is computed on the GPU**, and there the difference is much larger. The time of one slice, including copying it back:
+
+| Object | 256 x 256 | 512 x 512 | 1024 x 1024 |
+|---|---|---|---|
+| Head | 6.9 to 1.1 ms (6 times) | 26.7 to 1.7 ms (16 times) | 102.2 to 3.6 ms (**29 times**) |
+| Croissant | 6.5 to 1.0 ms (7 times) | 23.8 to 1.5 ms (16 times) | 88.0 to 2.8 ms (**31 times**) |
+| Cake | 7.3 to 1.1 ms (7 times) | 25.4 to 1.7 ms (15 times) | 96.7 to 3.6 ms (**27 times**) |
+
+The rest of the frame is still done by the CPU, and now it is most of the time. For the croissant at 1024 x 1024:
+
+| Step | CPU | GPU |
+|---|---|---|
+| Computing the slice | 88.0 ms (90%) | 2.8 ms (23%) |
+| Converting to 0 to 255 | 2.3 ms (2%) | 2.3 ms (19%) |
+| Writing to the video | 7.4 ms (8%) | 7.2 ms (59%) |
+
+Two things that these numbers do not include:
+
+- **Preparing the GPU**, once in each run: 1.3 to 2.3 seconds, to copy the volume and to compile the code. So for a short video at 256 x 256, the whole run does not become shorter.
+- **The GPU slows down to save power** when it has no work. In the free cutting of the UI there are pauses between the slices, so the advantage there is smaller.
+
+### Correctness
+
+- All the 500 planes of the three objects give exactly the same image on the CPU and on the GPU. `tests/test_gpu.py` checks every pixel.
+- In the measurements, the videos of the CPU and of the GPU were the same files, byte by byte, at all the sizes. The videos at 256 x 256 are also the same as [those of v3](#v3-steady-brightness-and-error-frames), so they are not saved again.
+
+| # | Problem in v1 | In v4 |
+|---|---|---|
+| 1 to 4 | The shape of the image | ✅ fixed in v2 |
+| 5 | The image is always 256 x 256 | Not yet. `measure.py` can use other sizes, but `Ex0.py` cannot |
+| 6 | The brightness jumps between frames | ✅ fixed in v3 |
+
+### Invalid input
+
+The same as in v3. One case is new:
+
+| Input | v4 |
+|---|---|
+| A computer without a suitable GPU, or without CuPy | The CPU is used, and the program says so |
+| The same, when the user asked for `gpu` | A message that says why the GPU cannot be used |
+
+### Next steps
+
+1. A script that installs the CuPy package that fits the GPU of the computer.
+2. Let the user choose the size of the image.
 
 ---
 
